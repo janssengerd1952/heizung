@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Heizung">
+<meta name="format-detection" content="telephone=no">
+<title>Heizung – Verlauf</title>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<style>
+  body { font-family: Arial, "Segoe UI", sans-serif; margin: 0; background: #fff; color: #1d2329; }
+  header { display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+           padding: 8px 12px; border-bottom: 1px solid #ddd; font-size: 14px; }
+  header b { font-size: 15px; }
+  select, button, input { font: inherit; padding: 2px 6px; }
+  #status { color: #5d6872; font-size: 13px; }
+  #status.err { color: #c00; }
+  #info { padding: 4px 12px 0; font-size: 13px; color: #1d2329; }
+  #chart { width: 100vw; height: calc(100vh - 78px); min-height: 780px; }
+  h2 { font-size: 15px; margin: 10px 12px 0; }
+  #info2 { padding: 2px 12px 0; font-size: 13px; }
+  #chart2 { width: 100vw; height: 560px; }
+  #info3 { padding: 2px 12px 0; font-size: 13px; }
+  #chart3 { width: 100vw; height: 560px; }
+  .hinweis { color: #5d6872; font-size: 12px; }
+  /* ---------- iPhone / schmale Bildschirme ---------- */
+  #chart, #chart2, #chart3 { width: 100%; }
+  @media (max-width: 760px) {
+    body { -webkit-text-size-adjust: 100%; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+    header { gap: 8px 10px; padding: 6px 8px; font-size: 15px; position: sticky; top: 0; background: #fff; z-index: 10; }
+    header b { width: 100%; font-size: 16px; }
+    select, button, input { font-size: 16px; padding: 4px 8px; }   /* 16px: kein Auto-Zoom in iOS-Safari */
+    #ende { max-width: 190px; }
+    .hinweis { display: none; }
+    #info, #info2, #info3 { padding: 6px 8px 0; font-size: 13px; line-height: 1.4; }
+    h2 { margin: 14px 8px 0; }
+    #chart  { height: 1150px; min-height: 0; }
+    #chart2 { height: 560px; }
+    #chart3 { height: 520px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <b>Wärmepumpe mit Ölheizung</b>
+  <label>Zeitfenster
+    <select id="hours">
+      <option value="3">3 h</option>
+      <option value="6">6 h</option>
+      <option value="12" selected>12 h</option>
+      <option value="24">24 h</option>
+      <option value="48">48 h</option>
+      <option value="168">7 Tage</option>
+    </select>
+  </label>
+  <label>Ende <input type="datetime-local" id="ende" title="leer = jetzt"></label>
+  <button id="jetzt" title="Ende auf jetzt setzen">jetzt</button>
+  <button id="reload">Aktualisieren</button>
+  <label><input type="checkbox" id="auto" checked> automatisch alle 5 min</label>
+  <span class="hinweis">Linien ein-/ausblenden: Klick auf den Eintrag in der Legende</span>
+  <span id="status"></span>
+</header>
+<div id="info"></div>
+<div id="chart"></div>
+<h2>Wohnzimmer und Küche (Thermostate)</h2>
+<div id="info2"></div>
+<div id="chart2"></div>
+<h2>Umwälzpumpe PC0 der Wärmepumpe</h2>
+<div id="info3"></div>
+<div id="chart3"></div>
+
+<script>
+// ---------- Einstellungen (nur Read-Keys) ----------
+const KA = { id: 3193846, key: 'N5ZLD81CUO9U7UWG' };   // f1 vlWP, f2 rlWP, f4 Kompressor %, f6 Leistung W, f7 TL2
+const KB = { id: 3215958, key: 'RD5QB548LXB42P4S' };   // f1 Soll-Vorlauf, f2 Strom kWh, f3 Wärme kWh, f4 Starts, f5 hp_status, f6 Ventil %, f7 Heizleistung kW, Status OEL_*
+const KC = { id: 422528,  key: 'PCDEH5IIXV1BGMGO' };   // f6 vlÖl (Kesseleintritt), f7 rlÖl (Kesselaustritt)
+const KR = { id: 3612645, key: 'JTR97GFWY0Q0AAVP' };   // Raumtemperaturen: f1 WZ Ist (BLU H&T), f2 WZ Soll, f3 WZ Ventil %, f4 Küche Ist (TRV), f5 Küche Soll, f6 Küche Ventil %
+const AUTO_MS = 5 * 60 * 1000;
+const DURCHFLUSS_WARN_LH = 329;   // wie im Sketch: darunter bei laufendem Kompressor Warnung
+
+// Ausgeblendete Linien je Diagramm merken (bleiben bei Aktualisierung ausgeblendet)
+const aus = { chart: new Set(), chart2: new Set(), chart3: new Set() };
+const eingerichtet = {};
+function sichtbarkeit(id, traces, shapes) {
+  for (const t of traces) if (aus[id].has(t.name)) t.visible = 'legendonly';
+  for (const s of shapes) if (s.name && aus[id].has(s.name)) s.visible = false;
+}
+const schmal = () => window.matchMedia('(max-width: 760px)').matches;
+function mobilLayout(id, layout) {
+  if (!schmal()) return;
+  layout.margin = { t: 20, r: 34, l: 36, b: id === 'chart' ? 230 : 150 };
+  layout.legend = { ...(layout.legend || {}), orientation: 'h', x: 0, y: id === 'chart' ? -0.035 : -0.12, yanchor: 'top', font: { size: 11 } };
+  layout.dragmode = false;                       // Wischen scrollt die Seite statt zu zoomen
+  for (const k of Object.keys(layout)) if (/^[xy]axis\d*$/.test(k)) {
+    layout[k].fixedrange = true;
+    if (layout[k].tickfont) layout[k].tickfont = { ...layout[k].tickfont, size: 10 };
+  }
+  if (layout.xaxis) { layout.xaxis.nticks = 6; if (!/%d/.test(layout.xaxis.tickformat || '')) layout.xaxis.tickformat = '%H:%M'; }
+  for (const a of layout.annotations || []) if (a.font) a.font = { ...a.font, size: Math.min(a.font.size, 10.5) };
+  layout.hoverlabel = { font: { size: 12 } };
+}
+async function zeichnen(id, traces, layout) {
+  mobilLayout(id, layout);
+  sichtbarkeit(id, traces, layout.shapes || []);
+  layout.legend = { ...(layout.legend || {}), itemclick: 'toggle', itemdoubleclick: false };
+  await Plotly.react(id, traces, layout, { responsive: true, displaylogo: false, locale: 'de', displayModeBar: !schmal(), scrollZoom: false });
+  if (eingerichtet[id]) return;
+  eingerichtet[id] = true;
+  const el = $(id);
+  // Legendenklick: Namen merken; bei Öl EIN / Kesselwärme / Abtauen auch die Hinterlegung umschalten
+  el.on('plotly_legendclick', ev => {
+    const name = ev.data[ev.curveNumber].name;
+    if (aus[id].has(name)) aus[id].delete(name); else aus[id].add(name);
+    const upd = {};
+    (el.layout.shapes || []).forEach((s, i) => { if (s.name === name) upd['shapes[' + i + '].visible'] = !aus[id].has(name); });
+    if (Object.keys(upd).length) setTimeout(() => Plotly.relayout(el, upd), 0);
+    return true;
+  });
+  // Zoom/Verschieben auf die anderen Diagramme übertragen
+  el.on('plotly_relayout', ev => {
+    if (sync) return;
+    let r;
+    if (ev['xaxis.range[0]']) r = [ev['xaxis.range[0]'], ev['xaxis.range[1]']];
+    else if (ev['xaxis.range']) r = ev['xaxis.range'];
+    else if (ev['xaxis.autorange']) r = el.layout.xaxis.range;
+    else return;
+    sync = true;
+    Promise.all(Object.keys(aus).filter(n => n !== id && $(n).data).map(n => Plotly.relayout(n, { 'xaxis.range': r })))
+      .finally(() => { sync = false; });
+  });
+}
+let sync = false;
+
+// Farben wie im PDF-Diagramm (diagramm.js)
+const C = { vl: '#c2410c', soll: '#7b8692', rl: '#1d5f99', rlO: '#d48a00', vlO: '#9a6b2f', v: '#2f7d3a',
+            k: '#6b4fa8', tl2: '#0e7c86', oel: 'rgba(212,138,0,.18)', kessel: 'rgba(212,138,0,.30)',
+            abtau: 'rgba(70,140,210,.35)', hl: '#1f9d55', cop: '#c2187a', pel: '#8a939c', grid: '#e2e6ea', muted: '#5d6872' };
+
+// ---------- Hilfsfunktionen ----------
+const $ = id => document.getElementById(id);
+const utc = d => encodeURIComponent(new Date(d).toISOString().slice(0, 19).replace('T', ' '));
+const p2 = n => String(n).padStart(2, '0');
+const isoLocal = ms => { const d = new Date(ms);
+  return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
+const deLocal = ms => { const d = new Date(ms);
+  return `${p2(d.getDate())}.${p2(d.getMonth()+1)}.${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+const hm = ms => { const d = new Date(ms); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+const num = v => v == null || v === '' || v === 'nan' ? NaN : parseFloat(v);
+const f = (v, n = 1) => Number.isFinite(v)
+  ? v.toLocaleString('de-DE', { minimumFractionDigits: n, maximumFractionDigits: n }) : '–';
+
+async function lesen(ch, start, end, extra = '') {
+  const url = `https://api.thingspeak.com/channels/${ch.id}/feeds.json?api_key=${ch.key}` +
+              `&start=${utc(start)}&end=${utc(end)}&results=8000${extra}`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`Kanal ${ch.id}: HTTP ${r.status}`);
+  const j = await r.json();
+  if (!j || !Array.isArray(j.feeds)) throw new Error(`Kanal ${ch.id}: keine Daten (Key prüfen)`);
+  return j.feeds.map(e => ({ ...e, t: Date.parse(e.created_at) })).sort((a, b) => a.t - b.t);
+}
+
+// nächster Eintrag zur Zeit t (binäre Suche)
+function naechster(arr, t) {
+  if (!arr.length) return {};
+  let lo = 0, hi = arr.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (arr[m].t < t) lo = m; else hi = m; }
+  return Math.abs(arr[lo].t - t) <= Math.abs(arr[hi].t - t) ? arr[lo] : arr[hi];
+}
+
+// aufeinanderfolgende Zeilen mit Bedingung zu Bereichen zusammenfassen
+function bereiche(D, test) {
+  const out = []; let s = null;
+  for (let i = 0; i < D.length; i++) {
+    const an = test(D[i]);
+    if (an && s === null) s = D[i].t;
+    if (!an && s !== null) { out.push([s, D[i].t]); s = null; }
+  }
+  if (s !== null) out.push([s, D[D.length - 1].t]);
+  return out;
+}
+
+// ---------- Hauptfunktion ----------
+let laeuft = false;
+async function aktualisieren() {
+  if (laeuft) return;
+  laeuft = true;
+  const st = $('status'); st.className = ''; st.textContent = 'lade …';
+  const t0 = performance.now();
+  try {
+    const std = +$('hours').value;
+    const endeWahl = $('ende').value ? new Date($('ende').value).getTime() : Date.now();
+    const start = endeWahl - std * 3600e3;
+    const [A, B, Craw, RR] = await Promise.all([
+      lesen(KA, start - 600e3, endeWahl),
+      lesen(KB, start, endeWahl, '&status=true'),
+      lesen(KC, start - 600e3, endeWahl),
+      lesen(KR, start, endeWahl),
+    ]);
+    // Kanal 422528 enthält seit 07.12.2026 auch Einträge nur mit Feld 1 → für die Kesselwerte nur Einträge mit Feld 6/7
+    const Cc = Craw.filter(e => e.field6 != null || e.field7 != null);
+    if (B.length < 3) throw new Error('zu wenige Daten im Zeitfenster');
+
+    const D = B.map(b => {
+      const a = naechster(A, b.t), c = naechster(Cc, b.t), s = b.status || '';
+      return { t: b.t, vl: num(a.field1), rl: num(a.field2), k: num(a.field4), p: num(a.field6), tl2: num(a.field7),
+               soll: num(b.field1), strom: num(b.field2), waerme: num(b.field3), starts: num(b.field4),
+               hp: num(b.field5), v: num(b.field6), hl: num(b.field7),
+               pc0: num(a.field3) >= 0 ? num(a.field3) : NaN, pumpe: num(a.field5), vlO: num(c.field6), rlO: num(c.field7),
+               o: s === 'OEL_EIN' ? 2 : s === 'OEL_AUS_KESSEL' ? 1 : 0 };
+    });
+    // Heizleistung, Leistungsaufnahme und COP wie in der Vorlage (MATLAB-Visualisierung):
+    // COP = Heizleistung (Kanal 2 Feld 7, kW) / Leistungsaufnahme (Kanal 1 Feld 6, W), höchstens 6;
+    // ohne Leistungsaufnahme (Kompressor aus) kein COP-Wert
+    for (const r of D) {
+      r.pel = Number.isFinite(r.p) ? r.p / 1000 : NaN;
+      r.cop = Number.isFinite(r.hl) && r.p > 0 ? Math.min(6, r.hl * 1000 / r.p) : NaN;
+    }
+    const x = D.map(r => isoLocal(r.t));
+    const tA = D[0].t, tE = D[D.length - 1].t;
+
+    // Achsenbereiche wie im PDF
+    const temps = D.flatMap(r => [r.vl, r.soll, r.rl, r.rlO, r.vlO]).filter(Number.isFinite);
+    const lo = Math.floor(Math.min(...temps) / 5) * 5, hi = Math.ceil(Math.max(...temps) / 5) * 5;
+    const vmax = Math.max(10, Math.ceil(Math.max(0, ...D.map(r => r.v || 0)) / 5) * 5);
+    const istAbtau = r => r && (r.hp === 10 || r.hp === 20);
+    const tls = D.filter((r, i) => [i - 1, i, i + 1, i + 2].every(j => !istAbtau(D[j])))
+                 .map(r => r.tl2).filter(v => Number.isFinite(v) && v > -40 && v < 40);
+    const tlo = Math.max(-20, Math.floor(Math.min(...tls, 0) / 5) * 5);
+    const thi = Math.min(20, Math.max(tlo + 10, Math.ceil(Math.max(...tls, 0) / 5) * 5));
+
+    // Kurven
+    const tr = (name, key, axis, color, width, dash, shape) => ({
+      type: 'scatter', mode: 'lines', name, x, y: D.map(r => r[key]), xaxis: 'x', yaxis: axis,
+      line: { color, width, dash: dash || 'solid', shape: shape || 'linear' },
+      connectgaps: false, hovertemplate: '%{y:.1f}',
+    });
+    const kasten = (name, color) => ({ type: 'scatter', mode: 'markers', name, x: [null], y: [null],
+      marker: { symbol: 'square', size: 12, color, line: { color: '#cfd5db', width: 1 } }, hoverinfo: 'skip' });
+    const kurven = [
+      tr('vlWP (WP-Vorlauf)', 'vl', 'y', C.vl, 1.9),
+      tr('Soll (gestrichelt)', 'soll', 'y', C.soll, 1.5, 'dash', 'hv'),
+      tr('rlWP (WP-Rücklauf)', 'rl', 'y', C.rl, 1.4),
+      tr('rlÖl (Kesselaustritt)', 'rlO', 'y', C.rlO, 1.9),
+      tr('vlÖl (Kesseleintritt, gepunktet)', 'vlO', 'y', C.vlO, 1.1, 'dot'),
+      tr('Ventil %', 'v', 'y2', C.v, 1.9, '', 'hv'),
+      tr('Kompressor %', 'k', 'y3', C.k, 1.5, '', 'hv'),
+      tr('Lufteintritt TL2 °C', 'tl2', 'y4', C.tl2, 1.5),
+      tr('Heizleistung kW', 'hl', 'y5', C.hl, 1.9),
+      tr('Leistungsaufnahme kW', 'pel', 'y5', C.pel, 1.2, 'dot'),
+      tr('COP (rechte Achse)', 'cop', 'y6', C.cop, 1.6),
+      kasten('Öl EIN', C.oel), kasten('Kesselwärme bei Öl AUS', C.kessel), kasten('Abtauen', C.abtau),
+    ];
+
+    // Hinterlegungen
+    const rect = (b, color, name) => ({ type: 'rect', xref: 'x', yref: 'paper', x0: isoLocal(b[0]), x1: isoLocal(b[1]),
+                                  y0: 0, y1: 1, fillcolor: color, line: { width: 0 }, layer: 'below', name });
+    const shapes = [
+      ...bereiche(D, r => r.o === 2).map(b => rect(b, C.oel, 'Öl EIN')),
+      ...bereiche(D, r => r.o === 1).map(b => rect(b, C.kessel, 'Kesselwärme bei Öl AUS')),
+      ...bereiche(D, istAbtau).map(b => rect(b, C.abtau, 'Abtauen')),
+    ];
+    const shapes3 = shapes.map(s => ({ ...s }));    // auch im Pumpendiagramm
+    const shapes2 = shapes.map(s => ({ ...s }));    // Öl EIN / Abtauen auch im Raumdiagramm
+    if (tlo < 0 && thi > 0) shapes.push({ type: 'line', xref: 'paper', yref: 'y4', x0: 0, x1: 1, y0: 0, y1: 0,
+                                         line: { color: '#9aa4ae', width: 1 } });
+
+    // Ereignisse: Öl EIN/AUS und Zündungen (Anstieg rlÖl ≥ 3 K in 2 Zyklen bei Öl EIN), wie im PDF
+    const ev = []; let lauf = false, nr = 0;
+    for (let i = 1; i < D.length; i++) {
+      const p = D[i - 1], r = D[i];
+      if (r.o === 2 && p.o !== 2) { ev.push([r.t, 'Öl EIN']); lauf = false; nr = 0; }
+      if (p.o === 2 && r.o !== 2) ev.push([r.t, 'Öl AUS']);
+      if (r.o === 2 && i >= 2) {
+        const d2 = r.rlO - D[i - 2].rlO;
+        if (!lauf && d2 >= 3) { nr++; ev.push([D[i - 2].t, (nr > 1 ? nr + '. ' : '') + 'Zündung ' + Math.round(D[i - 2].rlO) + ' °C']); lauf = true; }
+        else if (lauf && r.rlO < p.rlO - 0.3) lauf = false;
+      }
+    }
+    const zeilen = [], spanne = tE - tA;
+    const evAnn = ev.map(([t, txt]) => {
+      const w = (txt.length * 6 + 8) / 1000 * spanne;      // grob geschätzte Textbreite in ms
+      let z = 0; while (zeilen[z] != null && t < zeilen[z]) z++; zeilen[z] = t + w;
+      return { x: isoLocal(t), xref: 'x', yref: 'paper', y: 1, yshift: -12 - 13 * z, text: txt, showarrow: false,
+               xanchor: 'left', font: { size: 11, color: '#1d2329' }, bgcolor: 'rgba(255,255,255,.7)' };
+    });
+
+    // Bereichsüberschriften
+    const ueb = (y, text) => ({ xref: 'paper', yref: 'paper', x: 0, y, text: `<b>${text}</b>`, showarrow: false,
+                                xanchor: 'left', yanchor: 'bottom', font: { size: 12.5, color: '#1d2329' } });
+    const dom = { y: [0.58, 0.97], y2: [0.46, 0.53], y3: [0.33, 0.41], y4: [0.20, 0.28], y5: [0.0, 0.15] };
+    const annotations = [
+      ueb(dom.y[1], 'Temperaturen in °C'), ueb(dom.y2[1], 'Ventil in %'),
+      ueb(dom.y3[1], 'Kompressor in %'), ueb(dom.y4[1], 'Lufteintritt TL2 in °C'),
+      ueb(dom.y5[1], 'Heizleistung und Leistungsaufnahme in kW, COP (rechts)'), ...evAnn,
+    ];
+
+    // Kennzahlen des Zeitraums
+    const erst = k => D.find(r => Number.isFinite(r[k]) && r[k] > 0), letzt = k => [...D].reverse().find(r => Number.isFinite(r[k]) && r[k] > 0);
+    const diff = k => { const a = erst(k), b = letzt(k); return a && b ? b[k] - a[k] : NaN; };
+    const strom = diff('strom'), waerme = diff('waerme'), starts = diff('starts');
+    let abtau = 0; for (let i = 1; i < D.length; i++) if (istAbtau(D[i]) && !istAbtau(D[i - 1])) abtau++;
+    const copW = D.map(r => r.cop).filter(Number.isFinite);
+    const copMittel = copW.length ? copW.reduce((s, v) => s + v, 0) / copW.length : NaN;
+    const hlW = D.map(r => r.hl).filter(v => Number.isFinite(v) && v > 0);
+    const hlMittel = hlW.length ? hlW.reduce((s, v) => s + v, 0) / hlW.length : NaN;
+    const oelMin = bereiche(D, r => r.o === 2).reduce((s, b) => s + (b[1] - b[0]) / 60000, 0);
+    const letzte = D[D.length - 1];
+    $('info').innerHTML =
+      `<b>Verlauf ${deLocal(tA)} bis ${deLocal(tE)}</b> · ${D.length} Messpunkte · ` +
+      `Strom ${f(strom)} kWh · Wärme ${f(waerme)} kWh · COP aus Zählern ${f(waerme / strom, 2)} · COP (Ø Momentanwerte) ${f(copMittel, 2)} · Heizleistung (Ø) ${f(hlMittel)} kW · ` +
+      `Kompressorstarts ${f(starts, 0)} · Abtauvorgänge ${abtau} · Öl EIN ${f(oelMin, 0)} min · ` +
+      `aktuell: vlWP ${f(letzte.vl)} °C (Soll ${f(letzte.soll)}), rlWP ${f(letzte.rl)} °C, Kompressor ${f(letzte.k, 0)} %, TL2 ${f(letzte.tl2)} °C, Heizleistung ${f(letzte.hl)} kW, COP ${f(letzte.cop, 2)}`;
+
+    const achse = (d, range, dtick) => ({ domain: d, range, dtick, showgrid: true, gridcolor: C.grid,
+                                          zeroline: false, tickfont: { size: 11, color: C.muted }, fixedrange: true });
+    const hlMax = Math.max(4, Math.ceil(Math.max(0, ...D.map(r => Math.max(r.hl || 0, r.pel || 0))) / 2) * 2);
+    const layout = {
+      margin: { t: 24, r: 45, l: 50, b: 70 },
+      hovermode: 'x unified',
+      showlegend: true,
+      legend: { orientation: 'h', y: -0.06, font: { size: 11 } },
+      xaxis: { type: 'date', range: [isoLocal(tA), isoLocal(tE)], anchor: 'y5',
+               tickformat: std > 30 ? '%d.%m. %H:%M' : '%H:%M', hoverformat: '%d.%m. %H:%M',
+               showgrid: true, gridcolor: C.grid, tickfont: { size: 11, color: C.muted } },
+      yaxis:  achse(dom.y,  [lo, hi], 5),
+      yaxis2: achse(dom.y2, [0, vmax], vmax > 20 ? 10 : 5),
+      yaxis3: achse(dom.y3, [0, 105], 50),
+      yaxis4: achse(dom.y4, [tlo, thi], (thi - tlo) > 20 ? 10 : 5),
+      yaxis5: achse(dom.y5, [0, hlMax], hlMax > 6 ? 2 : 1),
+      yaxis6: { ...achse(dom.y5, [0, 6], 1), overlaying: 'y5', side: 'right', showgrid: false,
+                tickfont: { size: 11, color: C.cop } },
+      shapes, annotations,
+    };
+
+    await zeichnen('chart', kurven, layout);
+
+    // ---------- Zweites Diagramm: Wohnzimmer und Küche ----------
+    const RD = RR.map(e => ({ t: e.t, wzI: num(e.field1), wzS: num(e.field2), wzV: num(e.field3),
+                              kuI: num(e.field4), kuS: num(e.field5), kuV: num(e.field6) }))
+                 .filter(r => [r.wzI, r.wzS, r.wzV, r.kuI, r.kuS, r.kuV].some(Number.isFinite));
+    if (RD.length) {
+      const xr = RD.map(r => isoLocal(r.t));
+      const R2 = { wz: '#c2410c', ku: '#1d5f99' };
+      const tr2 = (name, key, axis, color, width, dash, shape) => ({
+        type: 'scatter', mode: 'lines', name, x: xr, y: RD.map(r => r[key]), xaxis: 'x', yaxis: axis,
+        line: { color, width, dash: dash || 'solid', shape: shape || 'linear' }, connectgaps: true,
+        hovertemplate: '%{y:.1f}' });
+      const kurven2 = [
+        tr2('Wohnzimmer Ist (BLU H&T)', 'wzI', 'y', R2.wz, 2.2),
+        tr2('Wohnzimmer Soll (gestrichelt)', 'wzS', 'y', R2.wz, 1.5, 'dash', 'hv'),
+        tr2('Küche Ist (Fühler im TRV)', 'kuI', 'y', R2.ku, 2.2),
+        tr2('Küche Soll (gestrichelt)', 'kuS', 'y', R2.ku, 1.5, 'dash', 'hv'),
+        tr2('Ventil Wohnzimmer %', 'wzV', 'y2', R2.wz, 1.8, '', 'hv'),
+        tr2('Ventil Küche %', 'kuV', 'y2', R2.ku, 1.8, 'dot', 'hv'),
+        kasten('Öl EIN', C.oel), kasten('Abtauen', C.abtau),
+      ];
+      const rt = RD.flatMap(r => [r.wzI, r.wzS, r.kuI, r.kuS]).filter(v => Number.isFinite(v) && v > 5 && v < 35);
+      const rlo = Math.floor(Math.min(...rt) * 2) / 2 - 0.5, rhi = Math.ceil(Math.max(...rt) * 2) / 2 + 0.5;
+      const d2 = { y: [0.42, 0.95], y2: [0.0, 0.30] };
+      const layout2 = {
+        margin: { t: 24, r: 45, l: 50, b: 70 }, hovermode: 'x unified', showlegend: true,
+        legend: { orientation: 'h', y: -0.14, font: { size: 11 } },
+        xaxis: { type: 'date', range: [isoLocal(tA), isoLocal(tE)], anchor: 'y2',
+                 tickformat: std > 30 ? '%d.%m. %H:%M' : '%H:%M', hoverformat: '%d.%m. %H:%M',
+                 showgrid: true, gridcolor: C.grid, tickfont: { size: 11, color: C.muted } },
+        yaxis:  achse(d2.y, [rlo, rhi], (rhi - rlo) > 6 ? 1 : 0.5),
+        yaxis2: achse(d2.y2, [0, 105], 50),
+        shapes: shapes2,
+        annotations: [ueb(d2.y[1], 'Raumtemperaturen in °C'), ueb(d2.y2[1], 'Ventilstellung TRV in %')],
+      };
+      await zeichnen('chart2', kurven2, layout2);
+      const lz = k => { for (let i = RD.length - 1; i >= 0; i--) if (Number.isFinite(RD[i][k])) return RD[i][k]; return NaN; };
+      const erreicht = (ki, ks) => { const r = RD.find(r => Number.isFinite(r[ki]) && Number.isFinite(r[ks]) && r[ks] >= 22 && r[ki] >= r[ks] - 0.1);
+                                     return r ? hm(r.t) : '–'; };
+      $('info2').innerHTML =
+        `aktuell (${hm(RD[RD.length - 1].t)}): <b>Wohnzimmer</b> ${f(lz('wzI'))} °C, Soll ${f(lz('wzS'))} °C, Ventil ${f(lz('wzV'), 0)} % · ` +
+        `<b>Küche</b> ${f(lz('kuI'))} °C, Soll ${f(lz('kuS'))} °C, Ventil ${f(lz('kuV'), 0)} % · ` +
+        `Tagessoll (≥ 22 °C) erstmals erreicht: Wohnzimmer ${erreicht('wzI', 'wzS')}, Küche ${erreicht('kuI', 'kuS')}`;
+    } else {
+      $('info2').textContent = 'Keine Raumdaten im Zeitfenster.';
+    }
+
+    // ---------- Drittes Diagramm: Umwälzpumpe PC0 ----------
+    for (const r of D) r.spr = Number.isFinite(r.vl) && Number.isFinite(r.rl) ? r.vl - r.rl : NaN;
+    const kurven3 = [
+      tr('Durchfluss PC0 l/h', 'pc0', 'y', '#993300', 1.9),
+      { type: 'scatter', mode: 'lines', name: 'Warnschwelle ' + DURCHFLUSS_WARN_LH + ' l/h', x: [x[0], x[x.length - 1]],
+        y: [DURCHFLUSS_WARN_LH, DURCHFLUSS_WARN_LH], xaxis: 'x', yaxis: 'y',
+        line: { color: '#c00', width: 1.2, dash: 'dash' }, hoverinfo: 'skip' },
+      tr('Pumpe PC0 %', 'pumpe', 'y2', '#eeb021', 1.9, '', 'hv'),
+      tr('Kompressor %', 'k', 'y2', C.k, 1.2, 'dot', 'hv'),
+      tr('Spreizung vlWP − rlWP K', 'spr', 'y3', C.vl, 1.6),
+      tr('Heizleistung kW', 'hl', 'y3', C.hl, 1.2, 'dot'),
+      kasten('Öl EIN', C.oel), kasten('Kesselwärme bei Öl AUS', C.kessel), kasten('Abtauen', C.abtau),
+    ];
+    const pcW = D.map(r => r.pc0).filter(Number.isFinite);
+    const pcMax = Math.max(1500, Math.ceil(Math.max(0, ...pcW) / 250) * 250);
+    const sprW = D.map(r => Math.max(r.spr, r.hl)).filter(Number.isFinite);
+    const sprHi = Math.max(10, Math.ceil(Math.max(0, ...sprW) / 2) * 2);
+    const sprLo = Math.min(0, Math.floor(Math.min(0, ...D.map(r => r.spr).filter(Number.isFinite)) / 2) * 2);
+    const d3 = { y: [0.58, 0.95], y2: [0.30, 0.48], y3: [0.0, 0.20] };
+    const layout3 = {
+      margin: { t: 24, r: 45, l: 55, b: 70 }, hovermode: 'x unified', showlegend: true,
+      legend: { orientation: 'h', y: -0.14, font: { size: 11 } },
+      xaxis: { ...layout.xaxis, anchor: 'y3' },
+      yaxis:  achse(d3.y,  [0, pcMax], pcMax > 2000 ? 500 : 250),
+      yaxis2: achse(d3.y2, [0, 105], 50),
+      yaxis3: achse(d3.y3, [sprLo, sprHi], sprHi - sprLo > 12 ? 4 : 2),
+      shapes: shapes3,
+      annotations: [ueb(d3.y[1], 'Durchfluss PC0 in l/h'), ueb(d3.y2[1], 'Pumpe PC0 und Kompressor in %'),
+                    ueb(d3.y3[1], 'Spreizung vlWP − rlWP in K, Heizleistung in kW')],
+    };
+    await zeichnen('chart3', kurven3, layout3);
+    const lauf3 = D.filter(r => r.k > 0 && !istAbtau(r));
+    const mw = a => { a = a.filter(Number.isFinite); return a.length ? a.reduce((s, v) => s + v, 0) / a.length : NaN; };
+    const pcLauf = lauf3.map(r => r.pc0).filter(Number.isFinite);
+    const unter = lauf3.filter(r => r.pc0 < DURCHFLUSS_WARN_LH).length;
+    $('info3').innerHTML =
+      `aktuell: Durchfluss ${f(letzte.pc0, 0)} l/h, Pumpe ${f(letzte.pumpe, 0)} %, Spreizung ${f(letzte.spr)} K · ` +
+      `bei laufendem Kompressor (ohne Abtauen): Durchfluss Ø ${f(mw(pcLauf), 0)} l/h, min. ${f(pcLauf.length ? Math.min(...pcLauf) : NaN, 0)} l/h, ` +
+      `Pumpe Ø ${f(mw(lauf3.map(r => r.pumpe)), 0)} %, Spreizung Ø ${f(mw(lauf3.map(r => r.spr)))} K · ` +
+      `Werte unter ${DURCHFLUSS_WARN_LH} l/h: ${unter}`;
+    st.textContent = `geladen in ${f((performance.now() - t0) / 1000, 1)} s · Stand ${deLocal(Date.now())}`;
+  } catch (e) {
+    st.className = 'err';
+    st.textContent = 'Fehler: ' + e.message;
+  } finally {
+    laeuft = false;
+  }
+}
+
+// ---------- Bedienung ----------
+let timer = null;
+function autoSetzen() {
+  clearInterval(timer);
+  if ($('auto').checked) timer = setInterval(() => { if (!$('ende').value) aktualisieren(); }, AUTO_MS);
+}
+$('reload').onclick = aktualisieren;
+$('hours').onchange = aktualisieren;
+$('ende').onchange = aktualisieren;
+$('jetzt').onclick = () => { $('ende').value = ''; aktualisieren(); };
+$('auto').onchange = autoSetzen;
+autoSetzen();
+aktualisieren();
+</script>
+</body>
+</html>
