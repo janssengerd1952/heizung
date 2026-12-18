@@ -134,7 +134,7 @@ let sync = false;
 
 // Farben wie im PDF-Diagramm (diagramm.js)
 const C = { vl: '#c2410c', soll: '#7b8692', rl: '#1d5f99', rlO: '#d48a00', vlO: '#9a6b2f', v: '#2f7d3a',
-            k: '#6b4fa8', tl2: '#0e7c86', oel: 'rgba(212,138,0,.18)', kessel: 'rgba(212,138,0,.30)',
+            k: '#6b4fa8', tl2: '#0e7c86', oel: 'rgba(212,138,0,.18)', kessel: 'rgba(212,138,0,.30)', brenner: 'rgba(196,78,0,.60)',
             abtau: 'rgba(70,140,210,.35)', hl: '#1f9d55', cop: '#c2187a', pel: '#8a939c', grid: '#e2e6ea', muted: '#5d6872' };
 
 // ---------- Hilfsfunktionen ----------
@@ -201,6 +201,30 @@ async function aktualisieren() {
     const Cc = Craw.filter(e => e.field6 != null || e.field7 != null);
     if (B.length < 3) throw new Error('zu wenige Daten im Zeitfenster');
 
+    // Brennerlaufzeit (Flamme) wie im Sketch (brennerErkennen, seit 3.4): K = max(vlÖl, rlÖl) je Eintrag aus Kanal 422528,
+    // Anstieg ≥ 0,6 K je 2 min bei K > 25 °C = Brenner läuft (eine Messung Pause erlaubt, Lücke > 6 min beendet den Lauf).
+    // Lauf zählt bei Hub ≥ 4 K und Ende ≥ 40 °C; Flamme = Beginn des Anstiegs bis Ende des Anstiegs − 6 min Nachheizen
+    // (Stoppuhr-Abgleich 30.11./02.12.2026), mindestens 2 min.
+    const brennerLaeufe = [];
+    {
+      let akt = false, st = 0, en = 0, k0 = 0, k1 = 0, pause = 0, pt = null, pk = NaN;
+      const ab = () => { akt = false; pause = 0;
+        if (k1 - k0 >= 4 && k1 >= 40) brennerLaeufe.push([st, Math.max(st + 2 * 60e3, en - 6 * 60e3)]); };
+      for (const e of Cc) {
+        const v6 = num(e.field6), v7 = num(e.field7);
+        const k = Math.max(Number.isFinite(v6) ? v6 : -99, Number.isFinite(v7) ? v7 : -99);
+        if (k < -50) continue;
+        if (pt === null || e.t <= pt || (e.t - pt) / 60e3 > 6) { if (akt) ab(); }
+        else {
+          const anstieg = (k - pk) / ((e.t - pt) / 60e3) * 2;
+          if (anstieg >= 0.6 && k > 25) { if (!akt) { akt = true; st = pt; k0 = pk; } en = e.t; k1 = k; pause = 0; }
+          else if (akt) { if (pause === 0 && anstieg > -0.5) pause = 1; else ab(); }
+        }
+        pt = e.t; pk = k;
+      }
+      if (akt && k1 - k0 >= 4 && k1 >= 40) brennerLaeufe.push([st, Math.max(st + 2 * 60e3, en - 6 * 60e3)]);   // läuft evtl. noch
+    }
+
     const D = B.map(b => {
       const a = naechster(A, b.t), c = naechster(Cc, b.t), s = b.status || '';
       return { t: b.t, vl: num(a.field1), rl: num(a.field2), k: num(a.field4), p: num(a.field6), tl2: num(a.field7),
@@ -249,7 +273,7 @@ async function aktualisieren() {
       tr('Heizleistung kW', 'hl', 'y5', C.hl, 1.9),
       tr('Leistungsaufnahme kW', 'pel', 'y5', C.pel, 1.2, 'dot'),
       tr('COP (rechte Achse)', 'cop', 'y6', C.cop, 1.6),
-      kasten('Öl EIN', C.oel), kasten('Kesselwärme bei Öl AUS', C.kessel), kasten('Abtauen', C.abtau),
+      kasten('Öl EIN', C.oel), kasten('Brenner (Flamme)', C.brenner), kasten('Kesselwärme bei Öl AUS', C.kessel), kasten('Abtauen', C.abtau),
     ];
 
     // Hinterlegungen
@@ -257,6 +281,7 @@ async function aktualisieren() {
                                   y0: 0, y1: 1, fillcolor: color, line: { width: 0 }, layer: 'below', name });
     const shapes = [
       ...bereiche(D, r => r.o === 2).map(b => rect(b, C.oel, 'Öl EIN')),
+      ...brennerLaeufe.map(b => rect(b, C.brenner, 'Brenner (Flamme)')),
       ...bereiche(D, r => r.o === 1).map(b => rect(b, C.kessel, 'Kesselwärme bei Öl AUS')),
       ...bereiche(D, istAbtau).map(b => rect(b, C.abtau, 'Abtauen')),
     ];
@@ -305,11 +330,12 @@ async function aktualisieren() {
     const hlW = D.map(r => r.hl).filter(v => Number.isFinite(v) && v > 0);
     const hlMittel = hlW.length ? hlW.reduce((s, v) => s + v, 0) / hlW.length : NaN;
     const oelMin = bereiche(D, r => r.o === 2).reduce((s, b) => s + (b[1] - b[0]) / 60000, 0);
+    const brMin = brennerLaeufe.reduce((s, b) => s + (b[1] - b[0]) / 60000, 0);
     const letzte = D[D.length - 1];
     $('info').innerHTML =
       `<b>Verlauf ${deLocal(tA)} bis ${deLocal(tE)}</b> · ${D.length} Messpunkte · ` +
       `Strom ${f(strom)} kWh · Wärme ${f(waerme)} kWh · COP aus Zählern ${f(waerme / strom, 2)} · COP (Ø Momentanwerte) ${f(copMittel, 2)} · Heizleistung (Ø) ${f(hlMittel)} kW · ` +
-      `Kompressorstarts ${f(starts, 0)} · Abtauvorgänge ${abtau} · Öl EIN ${f(oelMin, 0)} min · ` +
+      `Kompressorstarts ${f(starts, 0)} · Abtauvorgänge ${abtau} · Öl EIN ${f(oelMin, 0)} min · Brenner ${brennerLaeufe.length}× / ${f(brMin, 0)} min (geschätzt) · ` +
       `aktuell: vlWP ${f(letzte.vl)} °C (Soll ${f(letzte.soll)}), rlWP ${f(letzte.rl)} °C, Kompressor ${f(letzte.k, 0)} %, TL2 ${f(letzte.tl2)} °C, Heizleistung ${f(letzte.hl)} kW, COP ${f(letzte.cop, 2)}`;
 
     const achse = (d, range, dtick) => ({ domain: d, range, dtick, showgrid: true, gridcolor: C.grid,
@@ -353,7 +379,7 @@ async function aktualisieren() {
         tr2('Küche Soll (gestrichelt)', 'kuS', 'y', R2.ku, 1.5, 'dash', 'hv'),
         tr2('Ventil Wohnzimmer %', 'wzV', 'y2', R2.wz, 1.8, '', 'hv'),
         tr2('Ventil Küche %', 'kuV', 'y2', R2.ku, 1.8, 'dot', 'hv'),
-        kasten('Öl EIN', C.oel), kasten('Abtauen', C.abtau),
+        kasten('Öl EIN', C.oel), kasten('Brenner (Flamme)', C.brenner), kasten('Abtauen', C.abtau),
       ];
       const rt = RD.flatMap(r => [r.wzI, r.wzS, r.kuI, r.kuS]).filter(v => Number.isFinite(v) && v > 5 && v < 35);
       const rlo = Math.floor(Math.min(...rt) * 2) / 2 - 0.5, rhi = Math.ceil(Math.max(...rt) * 2) / 2 + 0.5;
@@ -392,7 +418,7 @@ async function aktualisieren() {
       tr('Kompressor %', 'k', 'y2', C.k, 1.2, 'dot', 'hv'),
       tr('Spreizung vlWP − rlWP K', 'spr', 'y3', C.vl, 1.6),
       tr('Heizleistung kW', 'hl', 'y3', C.hl, 1.2, 'dot'),
-      kasten('Öl EIN', C.oel), kasten('Kesselwärme bei Öl AUS', C.kessel), kasten('Abtauen', C.abtau),
+      kasten('Öl EIN', C.oel), kasten('Brenner (Flamme)', C.brenner), kasten('Kesselwärme bei Öl AUS', C.kessel), kasten('Abtauen', C.abtau),
     ];
     const pcW = D.map(r => r.pc0).filter(Number.isFinite);
     const pcMax = Math.max(1500, Math.ceil(Math.max(0, ...pcW) / 250) * 250);
