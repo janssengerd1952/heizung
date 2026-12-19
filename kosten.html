@@ -325,7 +325,7 @@ function zeigen() {
   });
 
   const breite = { tag: 86400e3, woche: 7 * 86400e3, monat: 30 * 86400e3 }[einheit];
-  $('info2').innerHTML = `im gewählten Zeitraum (${S.length} ${namen[einheit] === 'Heizperiode' ? 'Heizperioden' : namen[einheit] + (S.length === 1 ? '' : (einheit === 'tag' ? 'e' : 'n'))}): ` +
+  $('info2').innerHTML = `im gewählten Zeitraum (${S.length} ${S.length === 1 ? namen[einheit] : { tag: 'Tage', woche: 'Wochen', monat: 'Monate', jahr: 'Heizperioden' }[einheit]}): ` +
     `Strom ${f(sum(S, 'kwh') + sum(S, 'luecke'), 0)} kWh · Heizöl ${f(sum(S, 'liter'), 1)} l · Brennerstarts ${sum(S, 'starts')}`;
   plot('chart2', [
     { type: 'bar', name: 'Strom kWh', x, y: S.map(g => tagAnsicht ? g.kwh : g.kwh + g.luecke), marker: { color: C.strom },
