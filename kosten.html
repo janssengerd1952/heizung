@@ -2,7 +2,8 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
 <title>Heizkosten pro Tag – Wärmepumpe und Ölheizung</title>
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <style>
@@ -21,10 +22,16 @@
   #chart2 { width: 100vw; height: 420px; }
   .hinweis { color: #5d6872; font-size: 12px; padding: 4px 12px 12px; line-height: 1.4; }
   a { color: #1d5f99; }
-  @media (max-width: 700px) {
-    header { gap: 8px; font-size: 13px; }
-    #chart { height: 460px; }
-    #chart2 { height: 360px; }
+  #chart, #chart2 { width: 100%; }
+  @media (max-width: 760px) {
+    body { -webkit-text-size-adjust: 100%; }
+    header { gap: 8px 10px; padding: 6px 8px; font-size: 15px; }
+    header b { width: 100%; font-size: 16px; }
+    select, button, input { font-size: 16px; padding: 4px 8px; }   /* 16px: kein Auto-Zoom in iOS-Safari */
+    #info, #info2 { padding: 6px 8px 0; }
+    h2 { margin: 14px 8px 0; }
+    #chart { height: 480px; }
+    #chart2 { height: 380px; }
   }
 </style>
 </head>
@@ -46,6 +53,7 @@
   <span id="status"></span>
 </header>
 <div id="info"></div>
+<h2>Kosten pro Tag</h2>
 <div id="chart"></div>
 <h2>Verbrauch pro Tag</h2>
 <div id="info2"></div>
@@ -131,6 +139,19 @@ function brennerLaeufe(Cc) {
 
 function cacheLesen() { try { return JSON.parse(localStorage.getItem(CACHE)) || { tage: {}, sept: null }; } catch (e) { return { tage: {}, sept: null }; } }
 function cacheSchreiben(c) { try { localStorage.setItem(CACHE, JSON.stringify(c)); } catch (e) {} }
+
+// Zeichnen; auf schmalen Bildschirmen: kein Zoom durch Wischen (Seite bleibt scrollbar), keine Werkzeugleiste
+const schmal = () => window.matchMedia('(max-width: 760px)').matches;
+function plot(id, traces, layout) {
+  if (schmal()) {
+    layout.margin = { t: 10, r: 44, l: 44, b: 70 };
+    layout.dragmode = false;
+    for (const k of Object.keys(layout)) if (/^[xy]axis\d*$/.test(k)) { layout[k].fixedrange = true; layout[k].title = null; }
+    layout.xaxis.nticks = 6;
+    layout.hoverlabel = { font: { size: 12 } };
+  }
+  return Plotly.react(id, traces, layout, { responsive: true, displaylogo: false, displayModeBar: !schmal(), scrollZoom: false });
+}
 
 let laeuft = false;
 async function aktualisieren() {
@@ -243,18 +264,17 @@ function zeigen(cache, beginn, heute) {
     { type: 'scatter', mode: 'lines', name: 'Summe seit Beginn (rechte Achse)', x, y: kumY, yaxis: 'y2',
       line: { color: C.summe, width: 2 }, hovertemplate: 'Summe %{y:.2f} EUR<extra></extra>' },
   ];
-  const achseX = { type: 'date', tickformat: '%d.%m.', hoverformat: '%a %d.%m.%Y', showgrid: false, tickfont: { size: 11, color: C.muted } };
-  Plotly.react('chart', kurven, {
-    barmode: 'stack', margin: { t: 30, r: 60, l: 55, b: 60 }, hovermode: 'x unified',
+  const achseX = { type: 'date', tickformat: '%d.%m.', hoverformat: '%d.%m.%Y', showgrid: false, tickfont: { size: 11, color: C.muted } };
+  plot('chart', kurven, {
+    barmode: 'stack', margin: { t: 10, r: 60, l: 55, b: 60 }, hovermode: 'x unified',
     legend: { orientation: 'h', y: -0.14, font: { size: 11 } },
     xaxis: achseX,
     yaxis: { title: { text: 'EUR pro Tag', font: { size: 12 } }, gridcolor: C.grid, rangemode: 'tozero', tickfont: { size: 11, color: C.muted } },
     yaxis2: { title: { text: 'EUR Summe', font: { size: 12 } }, overlaying: 'y', side: 'right', rangemode: 'tozero', showgrid: false, tickfont: { size: 11, color: C.muted } },
-    title: { text: `Kosten pro Tag (Strom ${f(pS, 2)} EUR/kWh, Heizöl ${f(pO, 2)} EUR/l bei ${f(lph, 1)} l/h Flamme)`, font: { size: 13 }, x: 0.01 },
-  }, { responsive: true, displaylogo: false, locale: 'de' });
+  });
 
   $('info2').innerHTML = `im gewählten Zeitraum (${S.length} Tage mit Daten): Strom ${f(sum(S, 'kwh'), 0)} kWh · Heizöl ${f(sum(S, 'liter'), 1)} l · Brennerstarts ${sum(S, 'starts')}`;
-  Plotly.react('chart2', [
+  plot('chart2', [
     { type: 'bar', name: 'Strom kWh', x, y: S.map(r => r.kwh), marker: { color: C.strom }, hovertemplate: 'Strom %{y:.1f} kWh<extra></extra>' },
     { type: 'bar', name: 'Heizöl Liter (rechte Achse)', x, y: S.map(r => r.liter), yaxis: 'y2', marker: { color: C.oel }, width: 86400e3 * 0.35, offset: 86400e3 * 0.02,
       hovertemplate: 'Heizöl %{y:.1f} l<extra></extra>' },
@@ -264,7 +284,7 @@ function zeigen(cache, beginn, heute) {
     xaxis: achseX,
     yaxis: { title: { text: 'kWh', font: { size: 12 } }, gridcolor: C.grid, rangemode: 'tozero', tickfont: { size: 11, color: C.muted } },
     yaxis2: { title: { text: 'Liter', font: { size: 12 } }, overlaying: 'y', side: 'right', rangemode: 'tozero', showgrid: false, tickfont: { size: 11, color: C.muted } },
-  }, { responsive: true, displaylogo: false, locale: 'de' });
+  });
 }
 
 $('reload').onclick = aktualisieren;
