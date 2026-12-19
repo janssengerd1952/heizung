@@ -63,7 +63,7 @@
 </header>
 <div id="info"></div>
 <div id="chart"></div>
-<h2>Wohnzimmer und Küche (Thermostate)</h2>
+<h2>Wohnzimmer, Küche und Büro (Thermostate)</h2>
 <div id="info2"></div>
 <div id="chart2"></div>
 <h2>Umwälzpumpe PC0 der Wärmepumpe</h2>
@@ -75,7 +75,7 @@
 const KA = { id: 3193846, key: 'N5ZLD81CUO9U7UWG' };   // f1 vlWP, f2 rlWP, f4 Kompressor %, f6 Leistung W, f7 TL2
 const KB = { id: 3215958, key: 'RD5QB548LXB42P4S' };   // f1 Soll-Vorlauf, f2 Strom kWh, f3 Wärme kWh, f4 Starts, f5 hp_status, f6 Ventil %, f7 Heizleistung kW, Status OEL_*
 const KC = { id: 422528,  key: 'PCDEH5IIXV1BGMGO' };   // f6 vlÖl (Kesseleintritt), f7 rlÖl (Kesselaustritt)
-const KR = { id: 3612645, key: 'JTR97GFWY0Q0AAVP' };   // Raumtemperaturen: f1 WZ Ist (BLU H&T), f2 WZ Soll, f3 WZ Ventil %, f4 Küche Ist (TRV), f5 Küche Soll, f6 Küche Ventil %
+const KR = { id: 3612645, key: 'JTR97GFWY0Q0AAVP' };   // Raumtemperaturen: f1 WZ Ist (BLU H&T), f2 WZ Soll, f3 WZ Ventil %, f4 Küche Ist (TRV), f5 Küche Soll, f6 Küche Ventil %, f7 Büro Ist (TRV, seit 19.12.2026)
 const AUTO_MS = 5 * 60 * 1000;
 const DURCHFLUSS_WARN_LH = 329;   // wie im Sketch: darunter bei laufendem Kompressor Warnung
 
@@ -361,13 +361,13 @@ async function aktualisieren() {
 
     await zeichnen('chart', kurven, layout);
 
-    // ---------- Zweites Diagramm: Wohnzimmer und Küche ----------
+    // ---------- Zweites Diagramm: Wohnzimmer, Küche und Büro (Büro nur Ist, seit 19.12.2026) ----------
     const RD = RR.map(e => ({ t: e.t, wzI: num(e.field1), wzS: num(e.field2), wzV: num(e.field3),
-                              kuI: num(e.field4), kuS: num(e.field5), kuV: num(e.field6) }))
-                 .filter(r => [r.wzI, r.wzS, r.wzV, r.kuI, r.kuS, r.kuV].some(Number.isFinite));
+                              kuI: num(e.field4), kuS: num(e.field5), kuV: num(e.field6), buI: num(e.field7) }))
+                 .filter(r => [r.wzI, r.wzS, r.wzV, r.kuI, r.kuS, r.kuV, r.buI].some(Number.isFinite));
     if (RD.length) {
       const xr = RD.map(r => isoLocal(r.t));
-      const R2 = { wz: '#c2410c', ku: '#1d5f99' };
+      const R2 = { wz: '#c2410c', ku: '#1d5f99', bu: '#2f855a' };
       const tr2 = (name, key, axis, color, width, dash, shape) => ({
         type: 'scatter', mode: 'lines', name, x: xr, y: RD.map(r => r[key]), xaxis: 'x', yaxis: axis,
         line: { color, width, dash: dash || 'solid', shape: shape || 'linear' }, connectgaps: true,
@@ -377,11 +377,12 @@ async function aktualisieren() {
         tr2('Wohnzimmer Soll (gestrichelt)', 'wzS', 'y', R2.wz, 1.5, 'dash', 'hv'),
         tr2('Küche Ist (Fühler im TRV)', 'kuI', 'y', R2.ku, 2.2),
         tr2('Küche Soll (gestrichelt)', 'kuS', 'y', R2.ku, 1.5, 'dash', 'hv'),
+        tr2('Büro Ist (Fühler im TRV)', 'buI', 'y', R2.bu, 2.2),
         tr2('Ventil Wohnzimmer %', 'wzV', 'y2', R2.wz, 1.8, '', 'hv'),
         tr2('Ventil Küche %', 'kuV', 'y2', R2.ku, 1.8, 'dot', 'hv'),
         kasten('Öl EIN', C.oel), kasten('Brenner (Flamme)', C.brenner), kasten('Abtauen', C.abtau),
       ];
-      const rt = RD.flatMap(r => [r.wzI, r.wzS, r.kuI, r.kuS]).filter(v => Number.isFinite(v) && v > 5 && v < 35);
+      const rt = RD.flatMap(r => [r.wzI, r.wzS, r.kuI, r.kuS, r.buI]).filter(v => Number.isFinite(v) && v > 5 && v < 35);
       const rlo = Math.floor(Math.min(...rt) * 2) / 2 - 0.5, rhi = Math.ceil(Math.max(...rt) * 2) / 2 + 0.5;
       const d2 = { y: [0.42, 0.95], y2: [0.0, 0.30] };
       const layout2 = {
@@ -402,6 +403,7 @@ async function aktualisieren() {
       $('info2').innerHTML =
         `aktuell (${hm(RD[RD.length - 1].t)}): <b>Wohnzimmer</b> ${f(lz('wzI'))} °C, Soll ${f(lz('wzS'))} °C, Ventil ${f(lz('wzV'), 0)} % · ` +
         `<b>Küche</b> ${f(lz('kuI'))} °C, Soll ${f(lz('kuS'))} °C, Ventil ${f(lz('kuV'), 0)} % · ` +
+        `<b>Büro</b> ${f(lz('buI'))} °C · ` +
         `Tagessoll (≥ 22 °C) erstmals erreicht: Wohnzimmer ${erreicht('wzI', 'wzS')}, Küche ${erreicht('kuI', 'kuS')}`;
     } else {
       $('info2').textContent = 'Keine Raumdaten im Zeitfenster.';
