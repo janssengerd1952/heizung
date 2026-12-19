@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heizkosten pro Tag – Wärmepumpe und Ölheizung</title>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<style>
+  body { font-family: Arial, "Segoe UI", sans-serif; margin: 0; background: #fff; color: #1d2329; }
+  header { display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+           padding: 8px 12px; border-bottom: 1px solid #ddd; font-size: 14px; }
+  header b { font-size: 15px; }
+  select, button, input { font: inherit; padding: 2px 6px; }
+  input[type=number] { width: 4.6em; }
+  #status { color: #5d6872; font-size: 13px; }
+  #status.err { color: #c00; }
+  #info { padding: 4px 12px 0; font-size: 13px; line-height: 1.45; }
+  #chart { width: 100vw; height: 560px; }
+  h2 { font-size: 15px; margin: 10px 12px 0; }
+  #info2 { padding: 2px 12px 0; font-size: 13px; }
+  #chart2 { width: 100vw; height: 420px; }
+  .hinweis { color: #5d6872; font-size: 12px; padding: 4px 12px 12px; line-height: 1.4; }
+  a { color: #1d5f99; }
+  @media (max-width: 700px) {
+    header { gap: 8px; font-size: 13px; }
+    #chart { height: 460px; }
+    #chart2 { height: 360px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <b>Heizkosten pro Tag</b>
+  <label>Zeitraum
+    <select id="zeitraum">
+      <option value="saison" selected>Heizperiode seit 01.09.</option>
+      <option value="30">letzte 30 Tage</option>
+      <option value="14">letzte 14 Tage</option>
+    </select>
+  </label>
+  <label>Strom <input type="number" id="pStrom" step="0.01" min="0" value="0.30"> EUR/kWh</label>
+  <label>Heizöl <input type="number" id="pOel" step="0.01" min="0" value="1.60"> EUR/l</label>
+  <label>Brenner <input type="number" id="lph" step="0.1" min="0" value="2.5"> l/h</label>
+  <button id="reload">Aktualisieren</button>
+  <a href="index.html">→ Verlauf (Live-Diagramm)</a>
+  <span id="status"></span>
+</header>
+<div id="info"></div>
+<div id="chart"></div>
+<h2>Verbrauch pro Tag</h2>
+<div id="info2"></div>
+<div id="chart2"></div>
+<div class="hinweis">
+  Strom: Zähler <i>meterheat</i> der Wärmepumpe (Kanal 3215958, Feld 2), Tageswert = Zählerstand am Tagesende minus Vortag.<br>
+  Heizöl: Brennerlaufzeit (Flamme) aus den Kesseltemperaturen (Kanal 422528, Feld 6/7), gleiche Erkennung wie im Live-Diagramm und im Sketch
+  (Anstieg ≥ 0,6 K je 2 min, Hub ≥ 4 K, Ende ≥ 40 °C, Flamme = Anstieg − 6 min Nachheizen). Liter = Flammenzeit × Verbrauch des Brenners; ein Lauf zählt zum Tag, an dem er beginnt.<br>
+  Datenlücke bei ThingSpeak vom 02.06. bis 30.09.2026: Tageswerte erst ab 01.10.; der Strom im September steht als Summe in der Zeile oben.
+  Abgeschlossene Tage werden im Browser zwischengespeichert, nur die letzten Tage werden jeweils neu geladen.
+</div>
+
+<script>
+// ---------- Einstellungen (nur Read-Keys) ----------
+const KB = { id: 3215958, key: 'RD5QB548LXB42P4S' };   // f2 Strom kWh (meterheat)
+const KC = { id: 422528,  key: 'PCDEH5IIXV1BGMGO' };   // f6 vlÖl, f7 rlÖl
+const CACHE = 'heizkosten_tage_v2';
+const C = { strom: '#1d5f99', oel: '#d48a00', summe: '#1d2329', grid: '#e2e6ea', muted: '#5d6872' };
+
+const $ = id => document.getElementById(id);
+const p2 = n => String(n).padStart(2, '0');
+const utc = d => encodeURIComponent(new Date(d).toISOString().slice(0, 19).replace('T', ' '));
+const num = v => v == null || v === '' || v === 'nan' ? NaN : parseFloat(v);
+const f = (v, n = 1) => Number.isFinite(v) ? v.toLocaleString('de-DE', { minimumFractionDigits: n, maximumFractionDigits: n }) : '–';
+const tagKey = ms => { const d = new Date(ms); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
+const tagStart = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+const naechsterTag = key => { const [y, m, d] = key.split('-').map(Number); return tagKey(new Date(y, m - 1, d + 1).getTime()); };
+const deTag = key => { const [y, m, d] = key.split('-'); return `${d}.${m}.`; };
+
+function saisonBeginn() {
+  const j = new Date(); let y = j.getFullYear(); if (j.getMonth() < 8) y--;
+  return new Date(y, 8, 1).getTime();
+}
+
+async function lesen(ch, pfad, start, end, extra = '') {
+  const url = `https://api.thingspeak.com/channels/${ch.id}/${pfad}.json?api_key=${ch.key}` +
+              `&start=${utc(start)}&end=${utc(end)}&results=8000${extra}`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`Kanal ${ch.id}: HTTP ${r.status}`);
+  const j = await r.json();
+  if (!j || !Array.isArray(j.feeds)) throw new Error(`Kanal ${ch.id}: keine Daten`);
+  return j.feeds.map(e => ({ ...e, t: Date.parse(e.created_at) }));
+}
+
+// Zeitraum in Stücke zu 4 Tagen teilen (≤ 8000 Einträge je Abfrage), höchstens 4 Abfragen gleichzeitig
+async function lesenStueckweise(ch, pfad, start, end, meldung) {
+  const teile = [];
+  for (let s = start; s < end; s += 4 * 86400e3) teile.push([s, Math.min(end, s + 4 * 86400e3)]);
+  const out = new Array(teile.length); let fertig = 0, i = 0;
+  async function arbeiter() {
+    while (i < teile.length) {
+      const k = i++;
+      out[k] = await lesen(ch, pfad, teile[k][0], teile[k][1]);
+      fertig++; $('status').textContent = `${meldung} ${fertig}/${teile.length} …`;
+    }
+  }
+  await Promise.all([arbeiter(), arbeiter(), arbeiter(), arbeiter()]);
+  const alle = out.flat().sort((a, b) => a.t - b.t);
+  return alle.filter((e, k) => k === 0 || e.t !== alle[k - 1].t);
+}
+
+// Brennerläufe wie im Live-Diagramm / Sketch: [Beginn, Flammenende]
+function brennerLaeufe(Cc) {
+  const L = [];
+  let akt = false, st = 0, en = 0, k0 = 0, k1 = 0, pause = 0, pt = null, pk = NaN;
+  const ab = () => { akt = false; pause = 0;
+    if (k1 - k0 >= 4 && k1 >= 40) L.push([st, Math.max(st + 2 * 60e3, en - 6 * 60e3)]); };
+  for (const e of Cc) {
+    const v6 = num(e.field6), v7 = num(e.field7);
+    const k = Math.max(Number.isFinite(v6) ? v6 : -99, Number.isFinite(v7) ? v7 : -99);
+    if (k < -50) continue;
+    if (pt === null || e.t <= pt || (e.t - pt) / 60e3 > 6) { if (akt) ab(); }
+    else {
+      const anstieg = (k - pk) / ((e.t - pt) / 60e3) * 2;
+      if (anstieg >= 0.6 && k > 25) { if (!akt) { akt = true; st = pt; k0 = pk; } en = e.t; k1 = k; pause = 0; }
+      else if (akt) { if (pause === 0 && anstieg > -0.5) pause = 1; else ab(); }
+    }
+    pt = e.t; pk = k;
+  }
+  if (akt && k1 - k0 >= 4 && k1 >= 40) L.push([st, Math.max(st + 2 * 60e3, en - 6 * 60e3)]);
+  return L;
+}
+
+function cacheLesen() { try { return JSON.parse(localStorage.getItem(CACHE)) || { tage: {}, sept: null }; } catch (e) { return { tage: {}, sept: null }; } }
+function cacheSchreiben(c) { try { localStorage.setItem(CACHE, JSON.stringify(c)); } catch (e) {} }
+
+let laeuft = false;
+async function aktualisieren() {
+  if (laeuft) return; laeuft = true;
+  const st = $('status'); st.className = ''; st.textContent = 'lade …';
+  const t0 = performance.now();
+  try {
+    const beginn = saisonBeginn();
+    const heute = tagKey(Date.now());
+    const cache = cacheLesen();
+
+    // Erster Tag, der neu berechnet werden muss: erster Tag ohne Cache-Eintrag (frühestens 01.10. bzw. Saisonbeginn), höchstens 2 Tage zurück immer neu
+    const zweiTageZurueck = tagKey(Date.now() - 2 * 86400e3);
+    let ab = tagKey(beginn);
+    while (ab < zweiTageZurueck && cache.tage[ab]) ab = naechsterTag(ab);
+    const ladeStart = tagStart(ab) - 3 * 3600e3;     // 3 h Vorlauf für den Zählerstand des Vortags und laufende Brennerläufe
+    const ladeEnde = Date.now();
+
+    const [B, Craw] = await Promise.all([
+      lesenStueckweise(KB, 'fields/2', ladeStart, ladeEnde, 'Strom'),
+      lesenStueckweise(KC, 'feeds', ladeStart, ladeEnde, 'Kessel'),
+    ]);
+    const Cc = Craw.filter(e => e.field6 != null || e.field7 != null);
+    const BS = B.map(e => ({ t: e.t, z: num(e.field2) })).filter(e => Number.isFinite(e.z) && e.z > 0);
+
+    // Strom im September (Datenlücke): letzter Zählerstand vor 01.09. bis erster Stand ab 01.10. – einmal holen
+    if (!cache.sept || cache.sept.beginn !== beginn) {
+      const okt = new Date(new Date(beginn).getFullYear(), 9, 1).getTime();
+      const vor = await (await fetch(`https://api.thingspeak.com/channels/${KB.id}/fields/2.json?api_key=${KB.key}&end=${utc(beginn)}&results=1`)).json();
+      const nach = await (await fetch(`https://api.thingspeak.com/channels/${KB.id}/fields/2.json?api_key=${KB.key}&start=${utc(okt)}&end=${utc(okt + 86400e3)}&results=8000`)).json();
+      const z0 = vor.feeds && vor.feeds.length ? num(vor.feeds[vor.feeds.length - 1].field2) : NaN;
+      const z1 = nach.feeds && nach.feeds.length ? num(nach.feeds[0].field2) : NaN;
+      cache.sept = { beginn, kwh: Number.isFinite(z0) && Number.isFinite(z1) ? z1 - z0 : NaN };
+    }
+
+    // Tageswerte berechnen
+    const zaehlerBis = t => { let z = NaN; for (const e of BS) { if (e.t <= t) z = e.z; else break; } return z; };
+    const laeufe = brennerLaeufe(Cc);
+    for (let k = ab; k <= heute; k = naechsterTag(k)) {
+      const t1 = tagStart(k), t2 = tagStart(naechsterTag(k));
+      const ersterIm = BS.find(e => e.t >= t1 && e.t < t2);
+      const imTag = !!ersterIm;
+      // Zählerstand am Tagesbeginn; liegt der letzte Wert davor mehr als 3 h zurück (Datenlücke), zählt der Verbrauch
+      // der Lücke nicht zum Tag, sondern wird getrennt als „Lücke“ ausgewiesen (in den Summen enthalten)
+      let zA = NaN, zVor = NaN, tVor = 0;
+      for (const e of BS) { if (e.t <= t1) { zVor = e.z; tVor = e.t; } else break; }
+      let luecke = 0;
+      if (imTag) {
+        if (Number.isFinite(zVor) && t1 - tVor <= 3 * 3600e3) zA = zVor;
+        else { zA = ersterIm.z; if (Number.isFinite(zVor) && ersterIm.t - tVor > 3 * 3600e3 && k !== ab) luecke = Math.max(0, ersterIm.z - zVor); }
+      }
+      const zE = zaehlerBis(Math.min(t2, ladeEnde));
+      const kwh = imTag && Number.isFinite(zA) && Number.isFinite(zE) ? Math.max(0, zE - zA) : NaN;
+      const kesselDaten = Cc.some(e => e.t >= t1 && e.t < t2);
+      const L = laeufe.filter(([s]) => s >= t1 && s < t2);
+      const min = kesselDaten ? L.reduce((s, [a, b]) => s + (b - a) / 60e3, 0) : NaN;
+      cache.tage[k] = { kwh, min, starts: kesselDaten ? L.length : NaN, luecke };
+    }
+    cacheSchreiben(cache);
+
+    zeigen(cache, beginn, heute);
+    st.textContent = `geladen in ${f((performance.now() - t0) / 1000, 1)} s · Stand ${new Date().toLocaleString('de-DE')}`;
+  } catch (e) {
+    st.className = 'err'; st.textContent = 'Fehler: ' + e.message;
+  } finally { laeuft = false; }
+}
+
+function zeigen(cache, beginn, heute) {
+  const pS = +$('pStrom').value || 0, pO = +$('pOel').value || 0, lph = +$('lph').value || 0;
+  const wahl = $('zeitraum').value;
+  const vonKey = wahl === 'saison' ? tagKey(beginn) : tagKey(Date.now() - (+wahl - 1) * 86400e3);
+  const tage = Object.keys(cache.tage).filter(k => k >= tagKey(beginn) && k <= heute).sort();
+  const R = tage.map(k => {
+    const d = cache.tage[k];
+    const liter = Number.isFinite(d.min) ? d.min / 60 * lph : NaN;
+    const eS = Number.isFinite(d.kwh) ? d.kwh * pS : NaN, eO = Number.isFinite(liter) ? liter * pO : NaN;
+    return { k, luecke: d.luecke || 0, kwh: d.kwh, min: d.min, starts: d.starts, liter, eS, eO,
+             e: (Number.isFinite(eS) ? eS : 0) + (Number.isFinite(eO) ? eO : 0), daten: Number.isFinite(eS) || Number.isFinite(eO) };
+  }).filter(r => r.daten);
+  const sum = (arr, key) => arr.reduce((s, r) => s + (Number.isFinite(r[key]) ? r[key] : 0), 0);
+
+  // Saisonsummen (immer ab 01.09., inkl. September-Strom als Summe)
+  const septKwh = cache.sept && Number.isFinite(cache.sept.kwh) ? cache.sept.kwh : 0;
+  const lueKwh = sum(R, 'luecke');
+  const sKwh = sum(R, 'kwh') + septKwh + lueKwh, sLit = sum(R, 'liter'), sMin = sum(R, 'min'), sSt = sum(R, 'starts');
+  const sES = sKwh * pS, sEO = sLit * pO;
+  const voll = R.filter(r => r.k < heute);
+  const l7 = voll.slice(-7);
+  const heuteR = R.find(r => r.k === heute);
+  const tageSaison = Math.max(1, Math.round((tagStart(heute) - beginn) / 86400e3));
+  $('info').innerHTML =
+    `<b>Heizperiode seit 01.09.</b>: <b>${f(sES + sEO, 2)} EUR</b> = Strom ${f(sKwh, 0)} kWh → ${f(sES, 2)} EUR` +
+    ` + Heizöl ${f(sLit, 1)} l (${sSt} Starts, ${f(sMin / 60, 1)} h Flamme) → ${f(sEO, 2)} EUR` +
+    ` · Ø ${f((sES + sEO) / tageSaison, 2)} EUR/Tag` +
+    (septKwh ? ` · darin September (Datenlücke, nur Summe): Strom ${f(septKwh, 0)} kWh = ${f(septKwh * pS, 2)} EUR` : '') +
+    (lueKwh ? ` · darin weitere Datenlücken (nicht tageweise zuordenbar): ${f(lueKwh, 0)} kWh = ${f(lueKwh * pS, 2)} EUR` : '') + '<br>' +
+    `letzte 7 vollen Tage: ${f(sum(l7, 'e'), 2)} EUR (Ø ${f(sum(l7, 'e') / Math.max(1, l7.length), 2)} EUR/Tag, Strom ${f(sum(l7, 'eS'), 2)} · Öl ${f(sum(l7, 'eO'), 2)})` +
+    (heuteR ? ` · heute bisher: ${f(heuteR.e, 2)} EUR (Strom ${f(heuteR.kwh, 1)} kWh, Öl ${f(heuteR.liter, 1)} l)` : '');
+
+  const S = R.filter(r => r.k >= vonKey);
+  const x = S.map(r => r.k);
+  let kum = wahl === 'saison' ? septKwh * pS : 0;
+  const kumY = S.map(r => (kum += r.e + r.luecke * pS));
+  const hoverTag = S.map(r => `${deTag(r.k)}${r.k === heute ? ' (bis jetzt)' : ''}`);
+  const kurven = [
+    { type: 'bar', name: 'Strom WP', x, y: S.map(r => r.eS), marker: { color: C.strom }, customdata: S.map(r => [f(r.kwh, 1), r.luecke ? `<br>davor Datenlücke: ${f(r.luecke, 0)} kWh (nicht im Balken, in der Summe)` : '']),
+      hovertemplate: 'Strom %{y:.2f} EUR (%{customdata[0]} kWh)%{customdata[1]}<extra></extra>' },
+    { type: 'bar', name: 'Heizöl', x, y: S.map(r => r.eO), marker: { color: C.oel }, customdata: S.map(r => [f(r.liter, 1), f(r.min, 0), r.starts]),
+      hovertemplate: 'Heizöl %{y:.2f} EUR (%{customdata[0]} l, %{customdata[1]} min, %{customdata[2]} Starts)<extra></extra>' },
+    { type: 'scatter', mode: 'lines', name: 'Summe seit Beginn (rechte Achse)', x, y: kumY, yaxis: 'y2',
+      line: { color: C.summe, width: 2 }, hovertemplate: 'Summe %{y:.2f} EUR<extra></extra>' },
+  ];
+  const achseX = { type: 'date', tickformat: '%d.%m.', hoverformat: '%a %d.%m.%Y', showgrid: false, tickfont: { size: 11, color: C.muted } };
+  Plotly.react('chart', kurven, {
+    barmode: 'stack', margin: { t: 30, r: 60, l: 55, b: 60 }, hovermode: 'x unified',
+    legend: { orientation: 'h', y: -0.14, font: { size: 11 } },
+    xaxis: achseX,
+    yaxis: { title: { text: 'EUR pro Tag', font: { size: 12 } }, gridcolor: C.grid, rangemode: 'tozero', tickfont: { size: 11, color: C.muted } },
+    yaxis2: { title: { text: 'EUR Summe', font: { size: 12 } }, overlaying: 'y', side: 'right', rangemode: 'tozero', showgrid: false, tickfont: { size: 11, color: C.muted } },
+    title: { text: `Kosten pro Tag (Strom ${f(pS, 2)} EUR/kWh, Heizöl ${f(pO, 2)} EUR/l bei ${f(lph, 1)} l/h Flamme)`, font: { size: 13 }, x: 0.01 },
+  }, { responsive: true, displaylogo: false, locale: 'de' });
+
+  $('info2').innerHTML = `im gewählten Zeitraum (${S.length} Tage mit Daten): Strom ${f(sum(S, 'kwh'), 0)} kWh · Heizöl ${f(sum(S, 'liter'), 1)} l · Brennerstarts ${sum(S, 'starts')}`;
+  Plotly.react('chart2', [
+    { type: 'bar', name: 'Strom kWh', x, y: S.map(r => r.kwh), marker: { color: C.strom }, hovertemplate: 'Strom %{y:.1f} kWh<extra></extra>' },
+    { type: 'bar', name: 'Heizöl Liter (rechte Achse)', x, y: S.map(r => r.liter), yaxis: 'y2', marker: { color: C.oel }, width: 86400e3 * 0.35, offset: 86400e3 * 0.02,
+      hovertemplate: 'Heizöl %{y:.1f} l<extra></extra>' },
+  ], {
+    barmode: 'overlay', margin: { t: 20, r: 60, l: 55, b: 60 }, hovermode: 'x unified',
+    legend: { orientation: 'h', y: -0.18, font: { size: 11 } },
+    xaxis: achseX,
+    yaxis: { title: { text: 'kWh', font: { size: 12 } }, gridcolor: C.grid, rangemode: 'tozero', tickfont: { size: 11, color: C.muted } },
+    yaxis2: { title: { text: 'Liter', font: { size: 12 } }, overlaying: 'y', side: 'right', rangemode: 'tozero', showgrid: false, tickfont: { size: 11, color: C.muted } },
+  }, { responsive: true, displaylogo: false, locale: 'de' });
+}
+
+$('reload').onclick = aktualisieren;
+$('zeitraum').onchange = () => { const c = cacheLesen(); if (Object.keys(c.tage).length) zeigen(c, saisonBeginn(), tagKey(Date.now())); };
+for (const id of ['pStrom', 'pOel', 'lph']) $(id).onchange = $('zeitraum').onchange;
+aktualisieren();
+setInterval(aktualisieren, 30 * 60 * 1000);
+</script>
+</body>
+</html>
