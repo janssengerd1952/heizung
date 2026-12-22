@@ -73,18 +73,21 @@
   Heizöl: Brennerlaufzeit (Flamme) aus den Kesseltemperaturen (Kanal 422528, Feld 6/7), gleiche Erkennung wie im Live-Diagramm und im Sketch
   (Anstieg ≥ 0,6 K je 2 min, Hub ≥ 4 K, Ende ≥ 40 °C, Flamme = Anstieg − 6 min Nachheizen). Liter = Flammenzeit × Verbrauch des Brenners; ein Lauf zählt zum Tag, an dem er beginnt.
   Kesseldaten erst ab 19.02.2026 auswertbar (vorher andere Feldbelegung), davor kein Ölwert.<br>
+  Außentemperatur: Fühler TL2 am Lufteintritt der Wärmepumpe (Kanal 3193846, Feld 7, Daten seit 05.12.2025), Tagesmittel ohne Abtauspitzen (Werte mehr als 6 K über dem Tagesmedian bleiben weg);
+  für Wochen, Monate und Jahre der Mittelwert der Tage. Rote gepunktete Linie, Achse ganz rechts; per Klick auf die Legende ausblendbar.<br>
   Wochen = Montag bis Sonntag (Kalenderwoche), Jahre = Heizperiode 01.09. bis 31.08.
   Abgeschlossene Tage werden im Browser zwischengespeichert, nur die letzten Tage werden jeweils neu geladen. „Alle Daten“ lädt beim ersten Mal deutlich länger.
 </div>
 
 <script>
 // ---------- Einstellungen (nur Read-Keys) ----------
+const KA = { id: 3193846, key: 'N5ZLD81CUO9U7UWG' };   // f7 TL2 (Lufteintritt WP = Außentemperatur)
 const KB = { id: 3215958, key: 'RD5QB548LXB42P4S' };   // f2 Strom kWh (meterheat)
 const KC = { id: 422528,  key: 'PCDEH5IIXV1BGMGO' };   // f6 vlÖl, f7 rlÖl
 const DATEN_BEGINN = new Date(2025, 11, 30).getTime();  // Kanal 3215958 angelegt am 30.12.2025
 const OEL_AB = new Date(2026, 1, 19).getTime();         // Kanal 422528: heutige Feldbelegung erst ab 19.02.2026
-const CACHE = 'heizkosten_tage_v3';
-const C = { strom: '#1d5f99', oel: '#d48a00', summe: '#1d2329', grid: '#e2e6ea', muted: '#5d6872' };
+const CACHE = 'heizkosten_tage_v4';                    // v4: mit Außentemperatur (22.12.2026)
+const C = { strom: '#1d5f99', oel: '#d48a00', summe: '#1d2329', temp: '#c0392b', grid: '#e2e6ea', muted: '#5d6872' };
 const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 
 const $ = id => document.getElementById(id);
@@ -156,9 +159,10 @@ function cacheSchreiben(c) { try { localStorage.setItem(CACHE, JSON.stringify(c)
 
 // Zeichnen; auf schmalen Bildschirmen: kein Zoom durch Wischen (Seite bleibt scrollbar), keine Werkzeugleiste
 const schmal = () => window.matchMedia('(max-width: 760px)').matches;
-function plot(id, traces, layout) {
+function plot(id, traces, layout, dritteAchse = false) {
+  if (dritteAchse) layout.xaxis = { ...layout.xaxis, domain: [0, schmal() ? 0.87 : 0.93] };
   if (schmal()) {
-    layout.margin = { t: 10, r: 44, l: 44, b: 70 };
+    layout.margin = { t: 10, r: dritteAchse ? 34 : 44, l: 44, b: 70 };
     layout.dragmode = false;
     for (const k of Object.keys(layout)) if (/^[xy]axis\d*$/.test(k)) { layout[k].fixedrange = true; layout[k].title = null; }
     layout.xaxis.nticks = 6;
@@ -186,12 +190,14 @@ async function aktualisieren() {
     const ladeStart = tagStart(ab) - 3 * 3600e3;     // 3 h Vorlauf für laufende Brennerläufe
     const ladeEnde = Date.now();
 
-    const [B, Craw, vorher] = await Promise.all([
+    const [B, Craw, vorher, Traw] = await Promise.all([
       lesenStueckweise(KB, 'fields/2', ladeStart, ladeEnde, 10, 'Strom'),
       lesenStueckweise(KC, 'feeds', Math.max(ladeStart, OEL_AB - 3 * 3600e3), ladeEnde, 4, 'Kessel'),
       // letzter Zählerstand vor dem Ladebeginn (auch über eine lange Datenlücke hinweg)
       fetch(`https://api.thingspeak.com/channels/${KB.id}/fields/2.json?api_key=${KB.key}&end=${utc(ladeStart)}&results=1`).then(r => r.json()).catch(() => null),
+      lesenStueckweise(KA, 'fields/7', ladeStart, ladeEnde, 9, 'Außentemperatur'),
     ]);
+    const TS = Traw.map(e => ({ t: e.t, v: num(e.field7) })).filter(e => Number.isFinite(e.v) && e.v > -40 && e.v < 45);
     const Cc = Craw.filter(e => e.t >= OEL_AB - 3 * 3600e3 && (e.field6 != null || e.field7 != null));
     const BS = B.map(e => ({ t: e.t, z: num(e.field2) })).filter(e => Number.isFinite(e.z) && e.z > 0);
     if (vorher && Array.isArray(vorher.feeds) && vorher.feeds.length) {
@@ -200,7 +206,7 @@ async function aktualisieren() {
     }
 
     const laeufe = brennerLaeufe(Cc);
-    let iB = 0;
+    let iB = 0, iT = 0;
     for (let k = ab; k <= heute; k = naechsterTag(k)) {
       const t1 = tagStart(k), t2 = tagStart(naechsterTag(k));
       while (iB < BS.length && BS[iB].t <= t1) iB++;          // BS[iB-1] = letzter Wert vor Tagesbeginn
@@ -215,10 +221,19 @@ async function aktualisieren() {
         else { zA = imTag.z; if (vor && imTag.t - vor.t > 3 * 3600e3) luecke = Math.max(0, imTag.z - vor.z); }
         kwh = Math.max(0, letzter.z - zA);
       }
+      // Außentemperatur: Tagesmittel von TL2 ohne Abtauspitzen (nur Werte bis 6 K über dem Tagesmedian)
+      while (iT < TS.length && TS[iT].t < t1) iT++;
+      const tv = []; for (let q = iT; q < TS.length && TS[q].t < t2; q++) tv.push(TS[q].v);
+      let tMittel = NaN;
+      if (tv.length >= 30) {
+        const med = [...tv].sort((a, b) => a - b)[Math.floor(tv.length / 2)];
+        const ok = tv.filter(v => v <= med + 6);
+        tMittel = ok.reduce((a, b) => a + b, 0) / ok.length;
+      }
       const kesselDaten = t1 >= OEL_AB && Cc.some(e => e.t >= t1 && e.t < t2);
       const L = laeufe.filter(([s]) => s >= t1 && s < t2);
       cache.tage[k] = { kwh, luecke, min: kesselDaten ? L.reduce((s, [a, b]) => s + (b - a) / 60e3, 0) : NaN,
-                        starts: kesselDaten ? L.length : NaN };
+                        starts: kesselDaten ? L.length : NaN, temp: tMittel };
     }
     cacheSchreiben(cache);
     zeigen();
@@ -257,7 +272,7 @@ function zeigen() {
   const R = Object.keys(cache.tage).filter(k => k <= heute).sort().map(k => {
     const d = cache.tage[k];
     const liter = Number.isFinite(d.min) ? d.min / 60 * lph : NaN;
-    return { k, kwh: d.kwh, luecke: d.luecke || 0, min: d.min, starts: d.starts, liter,
+    return { k, temp: d.temp, kwh: d.kwh, luecke: d.luecke || 0, min: d.min, starts: d.starts, liter,
              eS: Number.isFinite(d.kwh) ? d.kwh * pS : NaN, eL: (d.luecke || 0) * pS, eO: Number.isFinite(liter) ? liter * pO : NaN };
   }).filter(r => Number.isFinite(r.kwh) || Number.isFinite(r.liter) || r.luecke);
   const sum = (arr, key) => arr.reduce((s, r) => s + (Number.isFinite(r[key]) ? r[key] : 0), 0);
@@ -281,9 +296,10 @@ function zeigen() {
   const G = new Map();
   for (const r of R.filter(r => r.k >= vonKey)) {
     const g = gruppe(r.k, einheit);
-    if (!G.has(g.key)) G.set(g.key, { ...g, kwh: 0, luecke: 0, liter: 0, min: 0, starts: 0, eS: 0, eL: 0, eO: 0, tage: 0, oelTage: 0, bis: r.k });
+    if (!G.has(g.key)) G.set(g.key, { ...g, kwh: 0, luecke: 0, liter: 0, min: 0, starts: 0, eS: 0, eL: 0, eO: 0, tage: 0, oelTage: 0, tSum: 0, tN: 0, bis: r.k });
     const a = G.get(g.key);
     a.tage++; a.bis = r.k;
+    if (Number.isFinite(r.temp)) { a.tSum += r.temp; a.tN++; }
     a.kwh += Number.isFinite(r.kwh) ? r.kwh : 0; a.eS += Number.isFinite(r.eS) ? r.eS : 0;
     a.luecke += r.luecke; a.eL += r.eL;
     if (Number.isFinite(r.liter)) { a.liter += r.liter; a.min += r.min; a.starts += r.starts; a.eO += r.eO; a.oelTage++; }
@@ -310,6 +326,10 @@ function zeigen() {
       hovertemplate: 'Heizöl %{y:.2f} EUR (%{customdata[0]} l, %{customdata[1]} min, %{customdata[2]} Starts)<extra></extra>' },
     { type: 'scatter', mode: 'lines+markers', name: 'Summe im Zeitraum (rechte Achse)', x, y: kumY, yaxis: 'y2',
       line: { color: C.summe, width: 2 }, marker: { size: tagAnsicht ? 0 : 5 }, hovertemplate: 'Summe %{y:.2f} EUR<extra></extra>' },
+    { type: 'scatter', mode: tagAnsicht ? 'lines' : 'lines+markers', name: 'Außentemperatur (Achse ganz rechts)', x,
+      y: S.map(g => g.tN ? g.tSum / g.tN : NaN), yaxis: 'y3', connectgaps: false,
+      line: { color: C.temp, width: 2, dash: 'dot' }, marker: { size: 5, color: C.temp },
+      hovertemplate: 'Außen Ø %{y:.1f} °C<extra></extra>' },
   ];
   const achseX = einheit === 'jahr'
     ? { type: 'category', showgrid: false, tickfont: { size: 11, color: C.muted } }
@@ -322,7 +342,9 @@ function zeigen() {
     legend: { orientation: 'h', y: -0.14, font: { size: 11 } },
     yaxis: { title: { text: `EUR pro ${namen[einheit]}`, font: { size: 12 } }, gridcolor: C.grid, rangemode: 'tozero', tickfont: { size: 11, color: C.muted } },
     yaxis2: { title: { text: 'EUR Summe', font: { size: 12 } }, overlaying: 'y', side: 'right', rangemode: 'tozero', showgrid: false, tickfont: { size: 11, color: C.muted } },
-  });
+    yaxis3: { title: { text: 'Außen °C', font: { size: 12, color: C.temp } }, overlaying: 'y', side: 'right', anchor: 'free', position: 1,
+              showgrid: false, zeroline: true, zerolinecolor: '#f0c8c3', ticksuffix: '°', tickfont: { size: 11, color: C.temp } },
+  }, true);
 
   const breite = { tag: 86400e3, woche: 7 * 86400e3, monat: 30 * 86400e3 }[einheit];
   $('info2').innerHTML = `im gewählten Zeitraum (${S.length} ${S.length === 1 ? namen[einheit] : { tag: 'Tage', woche: 'Wochen', monat: 'Monate', jahr: 'Heizperioden' }[einheit]}): ` +
