@@ -124,7 +124,8 @@
   Heizöl: Brennerlaufzeit (Flamme) aus den Kesseltemperaturen (Kanal 422528, Feld 6/7), gleiche Erkennung wie im Live-Diagramm und im Sketch
   (Anstieg ≥ 0,6 K je 2 min, Hub ≥ 4 K, Ende ≥ 40 °C, Flamme = Anstieg − 6 min Nachheizen). Liter = Flammenzeit × Verbrauch des Brenners; ein Lauf zählt zum Tag, an dem er beginnt.
   Kesseldaten erst ab 19.02.2026 auswertbar (vorher andere Feldbelegung), davor kein Ölwert.<br>
-  Außentemperatur: Fühler TL2 am Lufteintritt der Wärmepumpe (Kanal 3193846, Feld 7, Daten seit 05.12.2025), Tagesmittel ohne Abtauspitzen (Werte mehr als 6 K über dem Tagesmedian bleiben weg);
+  Außentemperatur: ab 23.12.2026 der Außenfühler der WP, vom Sketch gegen direkte Sonne mit TL2 korrigiert (Statustext in Kanal 3612645, alle 10 min; ein Tag zählt mit Außenfühler, wenn mindestens 12 h Werte da sind).
+  Davor und als Ersatz: Fühler TL2 am Lufteintritt der Wärmepumpe (Kanal 3193846, Feld 7, Daten seit 05.12.2025), Tagesmittel ohne Abtauspitzen (Werte mehr als 6 K über dem Tagesmedian bleiben weg); beim Antippen steht die Quelle dabei;
   für Wochen, Monate und Jahre der Mittelwert der Tage. Rote gepunktete Linie, Achse ganz rechts; mit „Temperatur umgekehrt“ (Voreinstellung) steht kalt oben und warm unten, so läuft die Linie gleichsinnig mit den Kosten; per Klick auf die Legende ausblendbar.<br>
   Wochen = Montag bis Sonntag (Kalenderwoche), Jahre = Heizperiode 01.09. bis 31.08.
   Abgeschlossene Tage werden im Browser zwischengespeichert, nur die letzten Tage werden jeweils neu geladen. „Alle Daten“ lädt beim ersten Mal deutlich länger.
@@ -132,12 +133,14 @@
 
 <script>
 // ---------- Einstellungen (nur Read-Keys) ----------
-const KA = { id: 3193846, key: 'N5ZLD81CUO9U7UWG' };   // f7 TL2 (Lufteintritt WP = Außentemperatur)
+const KA = { id: 3193846, key: 'N5ZLD81CUO9U7UWG' };   // f7 TL2 (Lufteintritt WP), Ersatz für die Außentemperatur
+const KR = { id: 3612645, key: 'JTR97GFWY0Q0AAVP' };   // Statustext ta/tak = Außenfühler (sonnenkorrigiert) seit 23.12.2026
+const AUSSEN_AB = new Date(2026, 11, 23).getTime();
 const KB = { id: 3215958, key: 'RD5QB548LXB42P4S' };   // f2 Strom kWh (meterheat)
 const KC = { id: 422528,  key: 'PCDEH5IIXV1BGMGO' };   // f6 vlÖl, f7 rlÖl
 const DATEN_BEGINN = new Date(2025, 11, 30).getTime();  // Kanal 3215958 angelegt am 30.12.2025
 const OEL_AB = new Date(2026, 1, 19).getTime();         // Kanal 422528: heutige Feldbelegung erst ab 19.02.2026
-const CACHE = 'heizkosten_tage_v4';                    // v4: mit Außentemperatur (22.12.2026)
+const CACHE = 'heizkosten_tage_v5';                    // v4: mit Außentemperatur (22.12.2026), v5: Außenfühler statt TL2 (23.12.2026)
 const C = { strom: '#1d5f99', oel: '#d48a00', summe: '#1d2329', temp: '#c0392b', grid: '#e2e6ea', muted: '#5d6872' };
 const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 
@@ -167,14 +170,14 @@ async function lesen(ch, pfad, start, end, extra = '') {
 }
 
 // Zeitraum in Stücke teilen (≤ 8000 Einträge je Abfrage), höchstens 4 Abfragen gleichzeitig
-async function lesenStueckweise(ch, pfad, start, end, tageJeStueck, meldung) {
+async function lesenStueckweise(ch, pfad, start, end, tageJeStueck, meldung, extra = '') {
   const teile = [];
   for (let s = start; s < end; s += tageJeStueck * 86400e3) teile.push([s, Math.min(end, s + tageJeStueck * 86400e3)]);
   const out = new Array(teile.length); let fertig = 0, i = 0;
   async function arbeiter() {
     while (i < teile.length) {
       const k = i++;
-      out[k] = await lesen(ch, pfad, teile[k][0], teile[k][1]);
+      out[k] = await lesen(ch, pfad, teile[k][0], teile[k][1], extra);
       fertig++; $('status').textContent = `${meldung} ${fertig}/${teile.length} …`;
     }
   }
@@ -241,13 +244,16 @@ async function aktualisieren() {
     const ladeStart = tagStart(ab) - 3 * 3600e3;     // 3 h Vorlauf für laufende Brennerläufe
     const ladeEnde = Date.now();
 
-    const [B, Craw, vorher, Traw] = await Promise.all([
+    const [B, Craw, vorher, Traw, Rraw] = await Promise.all([
       lesenStueckweise(KB, 'fields/2', ladeStart, ladeEnde, 10, 'Strom'),
       lesenStueckweise(KC, 'feeds', Math.max(ladeStart, OEL_AB - 3 * 3600e3), ladeEnde, 4, 'Kessel'),
       // letzter Zählerstand vor dem Ladebeginn (auch über eine lange Datenlücke hinweg)
       fetch(`https://api.thingspeak.com/channels/${KB.id}/fields/2.json?api_key=${KB.key}&end=${utc(ladeStart)}&results=1`).then(r => r.json()).catch(() => null),
       lesenStueckweise(KA, 'fields/7', ladeStart, ladeEnde, 9, 'Außentemperatur'),
+      ladeEnde > AUSSEN_AB ? lesenStueckweise(KR, 'feeds', Math.max(ladeStart, AUSSEN_AB), ladeEnde, 40, 'Außenfühler', '&status=true') : Promise.resolve([]),
     ]);
+    // Außenfühler (sonnenkorrigiert) aus dem Statustext „HK;…;tak=…“
+    const AS = Rraw.map(e => { const m = /;tak=(-?[0-9.]+)/.exec(e.status || ''); return { t: e.t, v: m ? parseFloat(m[1]) : NaN }; }).filter(e => Number.isFinite(e.v));
     const TS = Traw.map(e => ({ t: e.t, v: num(e.field7) })).filter(e => Number.isFinite(e.v) && e.v > -40 && e.v < 45);
     const Cc = Craw.filter(e => e.t >= OEL_AB - 3 * 3600e3 && (e.field6 != null || e.field7 != null));
     const BS = B.map(e => ({ t: e.t, z: num(e.field2) })).filter(e => Number.isFinite(e.z) && e.z > 0);
@@ -257,7 +263,7 @@ async function aktualisieren() {
     }
 
     const laeufe = brennerLaeufe(Cc);
-    let iB = 0, iT = 0;
+    let iB = 0, iT = 0, iA = 0;
     for (let k = ab; k <= heute; k = naechsterTag(k)) {
       const t1 = tagStart(k), t2 = tagStart(naechsterTag(k));
       while (iB < BS.length && BS[iB].t <= t1) iB++;          // BS[iB-1] = letzter Wert vor Tagesbeginn
@@ -281,10 +287,15 @@ async function aktualisieren() {
         const ok = tv.filter(v => v <= med + 6);
         tMittel = ok.reduce((a, b) => a + b, 0) / ok.length;
       }
+      // Außenfühler bevorzugt, wenn mindestens 12 h Werte (72 × 10 min) für den Tag da sind
+      while (iA < AS.length && AS[iA].t < t1) iA++;
+      const av = []; for (let q = iA; q < AS.length && AS[q].t < t2; q++) av.push(AS[q].v);
+      let tQuelle = Number.isFinite(tMittel) ? 'TL2' : '';
+      if (av.length >= 72) { tMittel = av.reduce((a, b) => a + b, 0) / av.length; tQuelle = 'Außenfühler'; }
       const kesselDaten = t1 >= OEL_AB && Cc.some(e => e.t >= t1 && e.t < t2);
       const L = laeufe.filter(([s]) => s >= t1 && s < t2);
       cache.tage[k] = { kwh, luecke, min: kesselDaten ? L.reduce((s, [a, b]) => s + (b - a) / 60e3, 0) : NaN,
-                        starts: kesselDaten ? L.length : NaN, temp: tMittel };
+                        starts: kesselDaten ? L.length : NaN, temp: tMittel, tq: tQuelle };
     }
     cacheSchreiben(cache);
     zeigen();
@@ -323,7 +334,7 @@ function zeigen() {
   const R = Object.keys(cache.tage).filter(k => k <= heute).sort().map(k => {
     const d = cache.tage[k];
     const liter = Number.isFinite(d.min) ? d.min / 60 * lph : NaN;
-    return { k, temp: d.temp, kwh: d.kwh, luecke: d.luecke || 0, min: d.min, starts: d.starts, liter,
+    return { k, temp: d.temp, tq: d.tq || '', kwh: d.kwh, luecke: d.luecke || 0, min: d.min, starts: d.starts, liter,
              eS: Number.isFinite(d.kwh) ? d.kwh * pS : NaN, eL: (d.luecke || 0) * pS, eO: Number.isFinite(liter) ? liter * pO : NaN };
   }).filter(r => Number.isFinite(r.kwh) || Number.isFinite(r.liter) || r.luecke);
   const sum = (arr, key) => arr.reduce((s, r) => s + (Number.isFinite(r[key]) ? r[key] : 0), 0);
@@ -347,10 +358,10 @@ function zeigen() {
   const G = new Map();
   for (const r of R.filter(r => r.k >= vonKey)) {
     const g = gruppe(r.k, einheit);
-    if (!G.has(g.key)) G.set(g.key, { ...g, kwh: 0, luecke: 0, liter: 0, min: 0, starts: 0, eS: 0, eL: 0, eO: 0, tage: 0, oelTage: 0, tSum: 0, tN: 0, bis: r.k });
+    if (!G.has(g.key)) G.set(g.key, { ...g, kwh: 0, luecke: 0, liter: 0, min: 0, starts: 0, eS: 0, eL: 0, eO: 0, tage: 0, oelTage: 0, tSum: 0, tN: 0, tA: 0, bis: r.k });
     const a = G.get(g.key);
     a.tage++; a.bis = r.k;
-    if (Number.isFinite(r.temp)) { a.tSum += r.temp; a.tN++; }
+    if (Number.isFinite(r.temp)) { a.tSum += r.temp; a.tN++; if (r.tq === 'Außenfühler') a.tA++; }
     a.kwh += Number.isFinite(r.kwh) ? r.kwh : 0; a.eS += Number.isFinite(r.eS) ? r.eS : 0;
     a.luecke += r.luecke; a.eL += r.eL;
     if (Number.isFinite(r.liter)) { a.liter += r.liter; a.min += r.min; a.starts += r.starts; a.eO += r.eO; a.oelTage++; }
@@ -379,8 +390,9 @@ function zeigen() {
       line: { color: C.summe, width: 2 }, marker: { size: tagAnsicht ? 0 : 5 }, hovertemplate: 'Summe %{y:.2f} EUR<extra></extra>' },
     { type: 'scatter', mode: tagAnsicht ? 'lines' : 'lines+markers', name: tInv ? 'Außentemperatur (Achse ganz rechts, kalt oben)' : 'Außentemperatur (Achse ganz rechts)', x,
       y: S.map(g => g.tN ? g.tSum / g.tN : NaN), yaxis: 'y3', connectgaps: false,
+      customdata: S.map(g => [g.tA === g.tN && g.tN ? 'Außenfühler' : g.tA ? `Außenfühler ${g.tA}/${g.tN} Tage, sonst TL2` : 'TL2']),
       line: { color: C.temp, width: 2, dash: 'dot' }, marker: { size: 5, color: C.temp },
-      hovertemplate: 'Außen Ø %{y:.1f} °C<extra></extra>' },
+      hovertemplate: 'Außen Ø %{y:.1f} °C (%{customdata[0]})<extra></extra>' },
   ];
   const achseX = einheit === 'jahr'
     ? { type: 'category', showgrid: false, tickfont: { size: 11, color: C.muted } }

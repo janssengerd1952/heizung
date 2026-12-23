@@ -43,7 +43,7 @@
   .ton-neu  { background: linear-gradient(160deg, var(--neu-a), var(--neu-b)) !important; border-color: var(--neu-r) !important; }
   .card h2 { font-size: 14px; margin: 0 0 6px; color: var(--muted); font-weight: 600; }
   /* Kennzahlen */
-  #kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  #kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 10px; }
   .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; box-shadow: 0 1px 2px rgba(0,0,0,.35), 0 4px 12px rgba(0,0,0,.2); }
   .kpi .l { font-size: 12px; color: var(--muted); }
   .kpi .v { font-size: 26px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
@@ -122,6 +122,8 @@
   .schemakopf { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .schemakopf a { color: var(--kopf-l); font-weight: 400; font-size: 13px; text-decoration: none; border: 1px solid var(--wp-r);
                   padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.04); white-space: nowrap; }
+  .mpwahl { font-size: 12px; font-weight: 400; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
+  .mpwahl input { accent-color: var(--s1); }
   .schemakopf a:hover { background: rgba(255,255,255,.10); }
   body.voll main { max-width: none; padding: 10px; }
   body.voll #kpis, body.voll #raeume, body.voll #verlaeufe, body.voll #meldungen, body.voll main > p.hinweis { display: none; }
@@ -184,7 +186,7 @@
           <path d="M8 0 a6 6 0 0 1 12 0 v26 a11 11 0 1 1 -12 0 z" fill="none" stroke="var(--muted)" stroke-width="2"/>
           <circle cx="14" cy="35" r="6" fill="var(--s1)" id="thermoKugel"/>
           <text class="txt b" x="34" y="20" id="tAussen">–</text>
-          <text class="txt m" x="34" y="38">außen (TL2)</text>
+          <text class="txt m" x="34" y="38" id="tAussenQ">außen (TL2)</text>
         </g>
 
         <!-- Überströmventil -->
@@ -251,7 +253,7 @@
 
   <p class="hinweis" style="margin:0 4px 12px">
     Im Haus zusätzlich 10 Heizkörper mit normalen Thermostatventilen (nicht fernauslesbar, Sammelsymbol ×10). Daten: ThingSpeak (nur Lese-Schlüssel), Aktualisierung alle 2 min. WP-Werte aus EMS (Kanal 3193846/3215958), Kessel und Heizkreis (422528), Räume (3612645, alle 10 min).
-    Außentemperatur = Fühler TL2 am Lufteintritt der WP (beim Abtauen verfälscht; im Verlauf ohne Abtauspitzen). Kosten heute mit 0,30 EUR/kWh Strom, 1,60 EUR/l Heizöl, 2,5 l/h Flamme (wie kosten.html).
+    Außentemperatur seit 23.12.2026 = Außenfühler der WP, vom Sketch sonnenkorrigiert: Liegt er tagsüber mehr als 2 K über TL2 (Lufteintritt) plus der gelernten üblichen Differenz, gilt TL2 + Differenz; ohne Außenfühler-Wert wird TL2 gezeigt. Kosten heute mit 0,30 EUR/kWh Strom, 1,60 EUR/l Heizöl, 2,5 l/h Flamme (wie kosten.html).
     COP momentan = Wärmeleistung / elektrische Leistung der WP; COP heute aus den Energiezählern seit 00:00.
   </p>
 </main>
@@ -294,14 +296,15 @@ function tFarbe(t) {
 
 // Zahl weich hochzählen
 const alt = new Map();
-function zaehle(el, ziel, n = 1, suffix = '') {
+function zaehle(el, ziel, n = 1, suffix = '', vorz = false) {
   if (!el) return;
   if (!ok(ziel)) { el.innerHTML = '–'; alt.delete(el); return; }
   const von = alt.has(el) ? alt.get(el) : ziel; alt.set(el, ziel);
   const t0 = performance.now(), dauer = 900;
   const schritt = now => {
     const p = Math.min(1, (now - t0) / dauer), e = 1 - Math.pow(1 - p, 3);
-    el.innerHTML = f(von + (ziel - von) * e, n) + suffix;
+    const w = von + (ziel - von) * e;
+    el.innerHTML = (vorz && w > 0.049 ? '+' : '') + f(w, n) + suffix;
     if (p < 1) requestAnimationFrame(schritt);
   };
   requestAnimationFrame(schritt);
@@ -342,6 +345,9 @@ function brenner(Cc) {
   return { L, laeuftJetzt };
 }
 
+// Statustext des Raumkanals lesen: "HK;fuss=..;...;ta=..;tak=..;sonne=0" → Objekt
+function statusWerte(e) { const P = {}; if (e && e.status && e.status.startsWith('HK')) for (const kv of e.status.split(';').slice(1)) { const [k, v] = kv.split('='); P[k] = k === 'modus' ? v : parseFloat(v); } return P; }
+const letzterStatus = (R, feld) => { for (let i = R.length - 1; i >= 0; i--) { const P = statusWerte(R[i]); if (ok(P[feld])) return { P, t: R[i].t }; } return null; };
 const HP = { 0: 'Heizen', 5: 'Aus', 10: 'Abtauen', 20: 'Abtauen (aktiv)' };
 const OEL = { OEL_EIN: 'Ölheizung EIN', OEL_AUS: 'Ölheizung AUS', OEL_AUS_KESSEL: 'Restwärme Kessel wird genutzt' };
 
@@ -419,7 +425,7 @@ const p2 = n => String(n).padStart(2, '0');
 function schritt(x) { const e = Math.pow(10, Math.floor(Math.log10(x))); const m = x / e; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * e; }
 
 // ---------- Kennzahlen ----------
-const KPI_TON = { kA: 'wp', kV: 'wp', kK: 'wp', kP: 'wp', kF: 'wp', kC: 'wp', kE: 'neu', kO: 'oel' };
+const KPI_TON = { kA: 'wp', kV: 'wp', kK: 'wp', kP: 'wp', kF: 'wp', kC: 'wp', kE: 'neu', kO: 'oel', kH: 'wp' };
 function kpi(id, label, html, sub = '') {
   let el = $(id);
   if (!el) { el = document.createElement('div'); el.className = 'kpi ton-' + (KPI_TON[id] || 'neu'); el.id = id; el.innerHTML = `<div class="l"></div><div class="v"></div><div class="s"></div>`; $('kpis').appendChild(el); }
@@ -433,7 +439,7 @@ function kpi(id, label, html, sub = '') {
 let daten = null;
 async function aktualisieren() {
   try {
-    const [A, B, C, R] = await Promise.all([lesen(K.wp, 25), lesen(K.st, 25, '&status=true'), lesen(K.kes, 25), lesen(K.raum, 25)]);
+    const [A, B, C, R] = await Promise.all([lesen(K.wp, 25), lesen(K.st, 25, '&status=true'), lesen(K.kes, 25), lesen(K.raum, 25, '&status=true')]);
     daten = { A, B, C, R };
     anzeigen();
     meldungen();
@@ -476,7 +482,13 @@ function anzeigen() {
   const oelL = oelMin / 60 * OEL_LPH;
   const eur = (ok(dStrom) ? dStrom * PREIS_STROM : 0) + oelL * PREIS_OEL;
 
-  zaehle(kpi('kA', 'Außen (TL2)', null, abtau ? 'beim Abtauen verfälscht' : 'Lufteintritt WP'), tl2.v, 1, ' <small>°C</small>');
+  // Außentemperatur: Außenfühler sonnenkorrigiert (Statustext, seit 23.12.2026), sonst TL2
+  const ausS = letzterStatus(R, 'tak');
+  const ausFrisch = ausS && Date.now() - ausS.t < 30 * 60e3;
+  const aussen = ausFrisch ? ausS.P.tak : tl2.v;
+  const ausSub = !ausFrisch ? (abtau ? 'TL2 – beim Abtauen verfälscht' : 'TL2 Lufteintritt WP (Außenfühler fehlt)')
+    : ausS.P.sonne ? `☀ Sonne auf dem Fühler – mit TL2 korrigiert (roh ${f(ausS.P.ta, 1)} °C)` : `Außenfühler · TL2 ${f(tl2.v, 1)} °C`;
+  zaehle(kpi('kA', 'Außen', null, ausSub), aussen, 1, ' <small>°C</small>');
   zaehle(kpi('kV', 'Vorlauf WP', null, `Soll ${f(soll.v, 0)} °C · ${ok(vl.v - soll.v) ? (vl.v - soll.v >= 0 ? '+' : '') + f(vl.v - soll.v, 1) + ' K' : ''}`), vl.v, 1, ' <small>°C</small>');
   zaehle(kpi('kK', 'Kompressor', null, `Pumpe ${f(letzter(A, 'field5').v, 0)} % · Starts heute ${ok(dStarts) ? f(dStarts, 0) : '–'}`), komp.v, 0, ' <small>%</small>');
   const copM = pth.v > 0 && pel.v > 100 ? pth.v * 1000 / pel.v : NaN;
@@ -486,14 +498,25 @@ function anzeigen() {
   zaehle(kpi('kE', 'Kosten heute', null, `Strom ${f(dStrom * PREIS_STROM, 2)} € · Öl ${f(oelL, 1)} l = ${f(oelL * PREIS_OEL, 2)} €`), eur, 2, ' <small>€</small>');
   zaehle(kpi('kO', 'Kessel', null, `${OEL[oelSt] || oelSt || '–'} · Ventil ${f(ventil.v, 0)} %${laeufe.length ? ' · Brenner 24 h: ' + laeufe.length + '×' : ''}`), kesselT > -50 ? kesselT : NaN, 1, ' <small>°C</small>');
 
+  // Heizkurvenanhebung: Raumsoll der WP gegenüber der Grundeinstellung 23 °C (Statustext Kanal 3612645)
+  {
+    const hsW = letzterStatus(R, 'raum'); const P = hsW ? hsW.P : {};
+    const anh = ok(P.raum) ? P.raum - 23 + (P.off || 0) / 2 : NaN;
+    const art = !ok(anh) ? 'wartet auf Daten vom Sketch' : anh > 0.05 ? 'angehoben' : anh < -0.05 ? (P.raum <= 20.05 ? 'Nachtstufe' : 'abgesenkt') : 'Grundeinstellung';
+    const el = kpi('kH', 'Heizkurve', null, ok(anh) ? `${art} · Raumsoll ${f(P.raum, 1)} °C → Vorlauf ${anh >= 0 ? '+' : ''}${f(anh * 2, 0)} K` : art);
+    zaehle(el, anh, 1, ' <small>K</small>', true);
+    el.style.color = !ok(anh) ? '' : anh > 0.05 ? css('--s2') : anh < -0.05 ? css('--s1') : '';
+  }
+
   // Schema
   $('luefter').classList.toggle('steht', !(komp.v > 0) || abtau);
   $('luefter').style.animationDuration = komp.v > 0 ? (2.4 - komp.v / 100 * 1.9).toFixed(2) + 's' : '2s';
   $('schnee').classList.toggle('an', abtau);
   $('tWPstatus').textContent = HP[hpS] || '–';
   $('tWPkomp').textContent = komp.v > 0 ? `Kompressor ${f(komp.v, 0)} %` : 'Kompressor aus';
-  $('tAussen').textContent = ok(tl2.v) ? f(tl2.v, 1) + ' °C' : '–';
-  $('thermoKugel').setAttribute('fill', tl2.v < 0 ? css('--s1') : tl2.v < 8 ? css('--s3') : css('--s2'));
+  $('tAussen').textContent = ok(aussen) ? f(aussen, 1) + ' °C' + (ausFrisch && ausS.P.sonne ? ' ☀' : '') : '–';
+  $('tAussenQ').textContent = ausFrisch ? (ausS.P.sonne ? 'außen (sonnenkorr.)' : 'außen') : 'außen (TL2)';
+  $('thermoKugel').setAttribute('fill', aussen < 0 ? css('--s1') : aussen < 8 ? css('--s3') : css('--s2'));
   const wasserLaeuft = ok(pc0) ? pc0 > 0 : (komp.v > 0 || abtau);
   fluss('fVL', wasserLaeuft, vl.v, ok(pc0) ? pc0 : 500);
   heizkoerperAktualisieren(R, wasserLaeuft, ok(vlHZ.v) ? vlHZ.v : vl.v, ok(rlHZ.v) ? rlHZ.v : rl.v);
@@ -548,13 +571,18 @@ function anzeigen() {
     { name: 'Vorlauf WP', d: reihe(A, 'field1'), farbe: css('--s1'), einheit: ' °C' },
     { name: 'Soll-Vorlauf', d: reihe(B, 'field1'), farbe: css('--soll'), dash: true, einheit: ' °C', n: 0 },
   ], { baender: abtauBaender, minSpanne: 6, ton: 'wp' });
+  heizkurve(box, R, B, A);
   diagramm(box, 'Räume (°C)', [
     { name: 'Wohnzimmer', d: reihe(R, 'field1'), farbe: css('--s1'), einheit: ' °C' },
     { name: 'Küche', d: reihe(R, 'field4'), farbe: css('--s2'), einheit: ' °C' },
     { name: 'Büro', d: reihe(R, 'field7'), farbe: css('--s3'), einheit: ' °C' },
   ], { minSpanne: 2, ton: 'raum' });
-  diagramm(box, 'Außentemperatur TL2 (°C, ohne Abtauspitzen)', [
-    { name: 'Außen', d: tl2Glatt(tl2Reihe, abtauBaender), farbe: css('--s1'), einheit: ' °C' },
+  const ausReihe = R.map(e => ({ t: e.t, v: statusWerte(e).tak })).filter(p => ok(p.v));
+  const ausRoh = R.map(e => { const P = statusWerte(e); return { t: e.t, v: P.sonne ? P.ta : NaN }; }).filter(p => ok(p.v));
+  diagramm(box, 'Außentemperatur (°C, sonnenkorrigiert)', [
+    ...(ausReihe.length ? [{ name: 'Außenfühler', d: ausReihe, farbe: css('--s1'), einheit: ' °C' }] : []),
+    ...(ausRoh.length ? [{ name: 'roh in der Sonne', d: ausRoh, farbe: css('--s2'), einheit: ' °C' }] : []),
+    { name: 'TL2 (ohne Abtauspitzen)', d: tl2Glatt(tl2Reihe, abtauBaender), farbe: css('--soll'), dash: true, einheit: ' °C' },
   ], { minSpanne: 4, ton: 'wp' });
   diagramm(box, 'Kompressor (%)', [
     { name: 'Kompressor', d: reihe(A, 'field4'), farbe: css('--s1'), einheit: ' %', n: 0 },
@@ -566,6 +594,90 @@ function anzeigen() {
     { name: 'vlHZ', d: reihe(C, 'field4'), farbe: css('--s2'), einheit: ' °C' },
     { name: 'rlHZ', d: reihe(C, 'field5'), farbe: css('--s1'), einheit: ' °C' },
   ], { minSpanne: 6, ton: 'neu' });
+}
+
+// ---------- Heizkurve (Einstellung HK1 der WP, vom Sketch als Statustext in Kanal 3612645 gesendet) ----------
+// Näherung der Buderus-Kurve: Vorlauf = Fußpunkt + (20 − Ta) · (Auslegung − Fußpunkt) / (20 − Auslegungs-Außentemp.)
+//                                       + (Raumsoll − 21) · 2 + Parallelverschiebung, begrenzt auf Min/Max.
+// Nachgerechnet am 23.12.2026: Ta gedämpft 5 °C, Raumsoll 24 → 48 °C = EMS-Soll 48 °C.
+function hkVorlauf(P, ta, raum) {
+  const v = P.fuss + (20 - ta) * (P.ausl - P.fuss) / (20 - P.minAT) + (raum - 21) * 2 + (P.off || 0);
+  return Math.max(P.min, Math.min(P.max, v));
+}
+function heizkurve(box, R, B, A) {
+  let card = box.querySelector('[data-t="hk"]');
+  if (!card) {
+    card = document.createElement('div'); card.className = 'card diag ton-wp'; card.dataset.t = 'hk';
+    card.innerHTML = '<h2 class="schemakopf"><span>Heizkurve der WP (Einstellung HK1)</span><label class="mpwahl" title="Soll-Vorlauf der letzten 24 h als Stundenmittel über der Außentemperatur"><input type="checkbox" class="mp"> Messpunkte</label></h2><div class="legende"></div><svg></svg><div class="tip"></div><div class="hinweis hkpar"></div>';
+    const cb = card.querySelector('.mp');
+    cb.checked = localStorage.getItem('hk_messpunkte') === '1';
+    cb.onchange = () => { localStorage.setItem('hk_messpunkte', cb.checked ? '1' : '0'); if (daten) heizkurve(box, daten.R, daten.B, daten.A); };
+    box.appendChild(card);
+  }
+  const svg = card.querySelector('svg'), tip = card.querySelector('.tip'), par = card.querySelector('.hkpar');
+  const e = [...R].reverse().find(x => ok(statusWerte(x).fuss));
+  if (!e) {
+    card.querySelector('.legende').innerHTML = '';
+    svg.innerHTML = '<text class="ax" x="50%" y="50%" text-anchor="middle">wartet auf die Heizkurven-Daten vom Sketch</text>';
+    par.textContent = 'Die Hauptplatine sendet die Einstellung der Heizkurve als Statustext im Kanal Raumtemperaturen (alle 10 min).';
+    return;
+  }
+  const P = statusWerte(e);
+  if (![P.fuss, P.ausl, P.minAT, P.min, P.max, P.raum].every(ok)) { par.textContent = 'Heizkurven-Daten unvollständig: ' + e.status; return; }
+  const W = svg.clientWidth || 400, H = 170, m = { l: 38, r: 12, t: 8, b: 22 };
+  const x0 = -15, x1 = 20, y0 = 25, y1 = Math.max(60, P.max + 3);
+  const X = t => m.l + (t - x0) / (x1 - x0) * (W - m.l - m.r), Y = v => m.t + (y1 - v) / (y1 - y0) * (H - m.t - m.b);
+  let g = '';
+  for (let v = 30; v <= y1; v += 10) g += `<line class="gr" x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${m.l - 5}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+  for (let t = -15; t <= 20; t += 5) g += `<line class="gr" x1="${X(t)}" x2="${X(t)}" y1="${m.t}" y2="${H - m.b}" style="opacity:.6"/><text class="ax" x="${X(t)}" y="${H - 6}" text-anchor="middle">${t}°</text>`;
+  // Min/Max-Grenzen
+  g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(P.max)}" y2="${Y(P.max)}" stroke="${css('--err')}" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/>`;
+  g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(P.min)}" y2="${Y(P.min)}" stroke="${css('--s3')}" stroke-width="1" stroke-dasharray="3 4" opacity=".7"/>`;
+  // Messpunkte (ein-/ausschaltbar, Voreinstellung aus): Soll-Vorlauf der letzten 24 h als Stundenmittel über der
+  // Außentemperatur – Außenfühler (sonnenkorrigiert), sobald mindestens 6 h Werte da sind, sonst TL2 ohne Abtauspitzen
+  const mpAn = card.querySelector('.mp').checked;
+  let pts = '', mpQuelle = '';
+  if (mpAn) {
+    const ausW = R.map(e => ({ t: e.t, v: statusWerte(e).tak })).filter(q => ok(q.v));
+    const temps = ausW.length >= 36 ? ausW : tl2Glatt(reihe(A, 'field7'), []);
+    mpQuelle = ausW.length >= 36 ? 'Außenfühler' : 'TL2';
+    const soll = reihe(B, 'field1'), std = new Map();
+    for (const q of temps) {
+      let b = null, bd = 1e18; for (const z of soll) { const d = Math.abs(z.t - q.t); if (d < bd) { bd = d; b = z; } }
+      if (!b || bd > 5 * 60e3) continue;
+      const h = Math.floor(q.t / 3600e3); if (!std.has(h)) std.set(h, { x: 0, y: 0, n: 0 });
+      const a = std.get(h); a.x += q.v; a.y += b.v; a.n++;
+    }
+    for (const [h, a] of std) {
+      const xv = a.x / a.n, yv = a.y / a.n; if (xv < x0 || xv > x1) continue;
+      pts += `<circle cx="${X(xv).toFixed(1)}" cy="${Y(yv).toFixed(1)}" r="4" fill="${css('--soll')}" stroke="var(--card)" stroke-width="1.5" opacity=".85"><title>${uhr(h * 3600e3)}: außen ${f(xv, 1)} °C, Soll ${f(yv, 1)} °C</title></circle>`;
+    }
+  }
+  // Kurven: aktuelles Raumsoll und Grundeinstellung 23 °C
+  const kurve = raum => { let d = ''; for (let t = x0; t <= x1; t += 0.5) d += (d ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Y(hkVorlauf(P, t, raum)).toFixed(1); return d; };
+  const zeig23 = Math.abs(P.raum - 23) > 0.05;
+  let lines = (zeig23 ? `<path d="${kurve(23)}" fill="none" stroke="${css('--soll')}" stroke-width="2" stroke-dasharray="5 4"/>` : '') +
+              `<path d="${kurve(P.raum)}" fill="none" stroke="${css('--s1')}" stroke-width="2.5"/>`;
+  // Arbeitspunkt: gedämpfte Außentemperatur → berechneter Soll, dazu aktueller EMS-Soll
+  const sollJetzt = letzter(B, 'field1').v, vBer = ok(P.taD) ? hkVorlauf(P, P.taD, P.raum) : NaN;
+  if (ok(P.taD) && ok(sollJetzt)) lines += `<circle cx="${X(P.taD)}" cy="${Y(sollJetzt)}" r="6" fill="${css('--s2')}" stroke="var(--card)" stroke-width="2"><animate attributeName="r" values="6;8;6" dur="2s" repeatCount="indefinite"/></circle>`;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = g + pts + lines + `<text class="ax" x="${W - m.r}" y="${Y(P.max) - 4}" text-anchor="end">max ${P.max}</text><text class="ax" x="${W - m.r}" y="${Y(P.min) + 12}" text-anchor="end">min ${P.min}</text>` +
+                  `<line class="kz" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)" style="display:none"/><rect x="${m.l}" y="0" width="${W - m.l - m.r}" height="${H}" fill="transparent" class="hit"/>`;
+  card.querySelector('.legende').innerHTML =
+    `<span style="--c:${css('--s1')}">Kurve bei Raumsoll ${f(P.raum, 1)} °C</span>` + (zeig23 ? `<span class="gestr" style="--c:${css('--soll')}">Grundeinstellung 23 °C</span>` : '') +
+    `<span style="--c:${css('--s2')}">jetzt</span>` + (mpAn ? `<span style="--c:${css('--soll')}">Soll-Vorlauf je Stunde (24 h, über ${mpQuelle})</span>` : '');
+  par.innerHTML = `Fußpunkt <b>${P.fuss} °C</b> (bei 20 °C außen) · Auslegung <b>${P.ausl} °C bei ${P.minAT} °C</b> außen · Grenzen ${P.min}–${P.max} °C · Parallelverschiebung ${f(P.off || 0, 0)} K · ` +
+    `Raumsoll <b>${f(P.raum, 1)} °C</b> (${esc(P.modus || '')}) · gedämpfte Außentemp. ${f(P.taD, 0)} °C → berechnet ${f(vBer, 0)} °C, EMS-Soll jetzt <b>${f(sollJetzt, 0)} °C</b>. ` +
+    `1 K Raumsoll verschiebt die Kurve um etwa 2 K. Stand ${uhr(e.t)}.`;
+  const kz = svg.querySelector('.kz');
+  const zeigen = ev => { const r = svg.getBoundingClientRect(); const x = (ev.clientX - r.left) / r.width * W; const t = x0 + (x - m.l) / (W - m.l - m.r) * (x1 - x0);
+    kz.setAttribute('x1', x); kz.setAttribute('x2', x); kz.style.display = '';
+    tip.innerHTML = `<b>außen ${f(t, 1)} °C</b><br>Vorlauf ${f(hkVorlauf(P, t, P.raum), 1)} °C (Raumsoll ${f(P.raum, 1)})` + (zeig23 ? `<br>bei 23 °C: ${f(hkVorlauf(P, t, 23), 1)} °C` : '');
+    tip.style.display = 'block'; tip.style.left = Math.min(r.width - tip.offsetWidth - 4, Math.max(4, x / W * r.width + 12)) + 'px'; tip.style.top = '40px'; };
+  const hit = svg.querySelector('.hit');
+  hit.addEventListener('pointermove', zeigen); hit.addEventListener('pointerdown', zeigen);
+  hit.addEventListener('pointerleave', () => { kz.style.display = 'none'; tip.style.display = 'none'; });
 }
 
 async function meldungen() {
