@@ -6,6 +6,38 @@
 <meta name="format-detection" content="telephone=no">
 <title>Heizkosten – Wärmepumpe und Ölheizung</title>
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script id="nachtmodus">
+// Nachtmodus seit 23.12.2026 (wie dashboard.html, angelehnt an den Buderus-Look): Plotly-Diagramme dunkel,
+// dunkle Linienfarben werden auf hellere Töne derselben Farbe umgesetzt.
+(function () {
+  const FARBE = { '#1d5f99': '#5aa7f0', '#c2410c': '#f07a3e', '#2f855a': '#3fc98c', '#2f7d3a': '#4cc263', '#6b4fa8': '#a590f2',
+    '#993300': '#e3803f', '#9a6b2f': '#d8a35c', '#0e7c86': '#2fc6d1', '#c2187a': '#f25cab', '#1d2329': '#e9eef4', '#7b8692': '#9eabb9',
+    '#8a939c': '#9eabb9', '#c00': '#ff6b6b', '#d48a00': '#f0aa32', '#1f9d55': '#40d083', '#c0392b': '#ff6f5e', '#5d6872': '#94a2b3',
+    '#e2e6ea': '#26313f', '#cfd5db': '#3a4656', '#9aa4ae': '#5b6878', '#f0c8c3': '#5a3a36', '#eeb021': '#f2c040',
+    'rgba(255,255,255,.7)': 'rgba(20,27,36,.85)' };
+  const um = v => {
+    if (typeof v === 'string') { const k = v.toLowerCase(); return FARBE[k] || v; }
+    if (Array.isArray(v)) return v.map(um);
+    if (v && typeof v === 'object') { const o = {}; for (const k in v) o[k] = um(v[k]); return o; }
+    return v;
+  };
+  const nacht = (traces, layout) => {
+    traces = um(traces || []); layout = um(layout || {});
+    layout.paper_bgcolor = 'rgba(0,0,0,0)'; layout.plot_bgcolor = 'rgba(0,0,0,0)';
+    layout.font = Object.assign({ color: '#c9d4e0' }, layout.font || {});
+    layout.legend = Object.assign({}, layout.legend || {}, { bgcolor: 'rgba(0,0,0,0)', font: Object.assign({ color: '#c9d4e0' }, (layout.legend || {}).font || {}) });
+    layout.hoverlabel = Object.assign({ bgcolor: '#141b24', bordercolor: '#3a4656', font: { color: '#e9eef4' } }, layout.hoverlabel || {});
+    for (const k of Object.keys(layout)) if (/^[xy]axis\d*$/.test(k) && layout[k]) {
+      const a = layout[k]; a.gridcolor = a.gridcolor || '#26313f'; a.linecolor = '#3a4656'; a.zerolinecolor = a.zerolinecolor || '#3a4656';
+      a.tickfont = Object.assign({ color: '#94a2b3' }, a.tickfont || {});
+      if (a.title && typeof a.title === 'object') a.title.font = Object.assign({ color: '#c9d4e0' }, a.title.font || {});
+    }
+    return [traces, layout];
+  };
+  const react = Plotly.react.bind(Plotly);
+  Plotly.react = (id, traces, layout, cfg) => { const [t, l] = nacht(traces, layout); return react(id, t, l, cfg); };
+})();
+</script>
 <style>
   body { font-family: Arial, "Segoe UI", sans-serif; margin: 0; background: #fff; color: #1d2329; }
   header { display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
@@ -33,6 +65,23 @@
     #chart2 { height: 380px; }
   }
 </style>
+<style id="nachtstil">
+  /* Nachtmodus seit 23.12.2026 (wie dashboard.html) */
+  :root { color-scheme: dark; }
+  body { background: radial-gradient(1100px 600px at 0% -10%, #0f2742 0%, transparent 60%), radial-gradient(900px 500px at 100% 0%, #1a1b22 0%, transparent 55%), #0a0e13 !important;
+         background-attachment: fixed !important; color: #e9eef4 !important; min-height: 100vh; }
+  header { background: linear-gradient(100deg, #07223f, #0b3a6b) !important; color: #f2f6fa !important;
+           border-bottom: 1px solid rgba(0,0,0,.4) !important; box-shadow: 0 2px 14px rgba(0,0,0,.45); }
+  header a, a { color: #8cc8ff !important; }
+  select, button, input { background: #141b24; color: #e9eef4; border: 1px solid #2f3b4a; border-radius: 6px; }
+  button { cursor: pointer; } button:hover { background: #1b2532; }
+  input[type=checkbox] { accent-color: #3d95f0; }
+  header .hinweis, #status { color: #a9bcd0 !important; }
+  #status.err { color: #ff8a80 !important; }
+  .hinweis { color: #94a2b3 !important; }
+  #info, #info2, #info3 { color: #e9eef4 !important; }
+  h2 { color: #c9d4e0 !important; }
+</style>
 </head>
 <body>
 <header>
@@ -56,8 +105,10 @@
   <label>Strom <input type="number" id="pStrom" step="0.01" min="0" value="0.30"> EUR/kWh</label>
   <label>Heizöl <input type="number" id="pOel" step="0.01" min="0" value="1.60"> EUR/l</label>
   <label>Brenner <input type="number" id="lph" step="0.1" min="0" value="2.5"> l/h</label>
+  <label title="kalt oben, warm unten – die Linie läuft dann mit den Kosten"><input type="checkbox" id="tInv" checked> Temperatur umgekehrt</label>
   <button id="reload">Aktualisieren</button>
   <a href="index.html">→ Verlauf (Live-Diagramm)</a>
+  <a href="dashboard.html">→ Dashboard</a>
   <span id="status"></span>
 </header>
 <div id="info"></div>
@@ -74,7 +125,7 @@
   (Anstieg ≥ 0,6 K je 2 min, Hub ≥ 4 K, Ende ≥ 40 °C, Flamme = Anstieg − 6 min Nachheizen). Liter = Flammenzeit × Verbrauch des Brenners; ein Lauf zählt zum Tag, an dem er beginnt.
   Kesseldaten erst ab 19.02.2026 auswertbar (vorher andere Feldbelegung), davor kein Ölwert.<br>
   Außentemperatur: Fühler TL2 am Lufteintritt der Wärmepumpe (Kanal 3193846, Feld 7, Daten seit 05.12.2025), Tagesmittel ohne Abtauspitzen (Werte mehr als 6 K über dem Tagesmedian bleiben weg);
-  für Wochen, Monate und Jahre der Mittelwert der Tage. Rote gepunktete Linie, Achse ganz rechts; per Klick auf die Legende ausblendbar.<br>
+  für Wochen, Monate und Jahre der Mittelwert der Tage. Rote gepunktete Linie, Achse ganz rechts; mit „Temperatur umgekehrt“ (Voreinstellung) steht kalt oben und warm unten, so läuft die Linie gleichsinnig mit den Kosten; per Klick auf die Legende ausblendbar.<br>
   Wochen = Montag bis Sonntag (Kalenderwoche), Jahre = Heizperiode 01.09. bis 31.08.
   Abgeschlossene Tage werden im Browser zwischengespeichert, nur die letzten Tage werden jeweils neu geladen. „Alle Daten“ lädt beim ersten Mal deutlich länger.
 </div>
@@ -264,7 +315,7 @@ function gruppe(k, einheit) {
 function zeigen() {
   const cache = cacheLesen();
   const pS = +$('pStrom').value || 0, pO = +$('pOel').value || 0, lph = +$('lph').value || 0;
-  const einheit = $('einheit').value, wahl = $('zeitraum').value;
+  const einheit = $('einheit').value, wahl = $('zeitraum').value, tInv = $('tInv').checked;
   const heute = tagKey(Date.now()), beginn = saisonBeginn();
   const vonKey = wahl === 'saison' ? tagKey(beginn) : wahl === 'alles' ? tagKey(DATEN_BEGINN) : tagKey(Date.now() - (+wahl - 1) * 86400e3);
 
@@ -326,7 +377,7 @@ function zeigen() {
       hovertemplate: 'Heizöl %{y:.2f} EUR (%{customdata[0]} l, %{customdata[1]} min, %{customdata[2]} Starts)<extra></extra>' },
     { type: 'scatter', mode: 'lines+markers', name: 'Summe im Zeitraum (rechte Achse)', x, y: kumY, yaxis: 'y2',
       line: { color: C.summe, width: 2 }, marker: { size: tagAnsicht ? 0 : 5 }, hovertemplate: 'Summe %{y:.2f} EUR<extra></extra>' },
-    { type: 'scatter', mode: tagAnsicht ? 'lines' : 'lines+markers', name: 'Außentemperatur (Achse ganz rechts)', x,
+    { type: 'scatter', mode: tagAnsicht ? 'lines' : 'lines+markers', name: tInv ? 'Außentemperatur (Achse ganz rechts, kalt oben)' : 'Außentemperatur (Achse ganz rechts)', x,
       y: S.map(g => g.tN ? g.tSum / g.tN : NaN), yaxis: 'y3', connectgaps: false,
       line: { color: C.temp, width: 2, dash: 'dot' }, marker: { size: 5, color: C.temp },
       hovertemplate: 'Außen Ø %{y:.1f} °C<extra></extra>' },
@@ -342,7 +393,8 @@ function zeigen() {
     legend: { orientation: 'h', y: -0.14, font: { size: 11 } },
     yaxis: { title: { text: `EUR pro ${namen[einheit]}`, font: { size: 12 } }, gridcolor: C.grid, rangemode: 'tozero', tickfont: { size: 11, color: C.muted } },
     yaxis2: { title: { text: 'EUR Summe', font: { size: 12 } }, overlaying: 'y', side: 'right', rangemode: 'tozero', showgrid: false, tickfont: { size: 11, color: C.muted } },
-    yaxis3: { title: { text: 'Außen °C', font: { size: 12, color: C.temp } }, overlaying: 'y', side: 'right', anchor: 'free', position: 1,
+    yaxis3: { title: { text: tInv ? 'Außen °C (kalt oben)' : 'Außen °C', font: { size: 12, color: C.temp } }, overlaying: 'y', side: 'right', anchor: 'free', position: 1,
+              autorange: tInv ? 'reversed' : true,
               showgrid: false, zeroline: true, zerolinecolor: '#f0c8c3', ticksuffix: '°', tickfont: { size: 11, color: C.temp } },
   }, true);
 
@@ -372,7 +424,7 @@ function wechsel() {
 }
 $('einheit').onchange = () => { if ($('einheit').value === 'jahr') $('zeitraum').value = 'alles'; wechsel(); };
 $('zeitraum').onchange = wechsel;
-for (const id of ['pStrom', 'pOel', 'lph']) $(id).onchange = zeigen;
+for (const id of ['pStrom', 'pOel', 'lph', 'tInv']) $(id).onchange = zeigen;
 aktualisieren();
 setInterval(aktualisieren, 30 * 60 * 1000);
 </script>

@@ -8,6 +8,38 @@
 <meta name="format-detection" content="telephone=no">
 <title>Heizung – Verlauf</title>
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<script id="nachtmodus">
+// Nachtmodus seit 23.12.2026 (wie dashboard.html, angelehnt an den Buderus-Look): Plotly-Diagramme dunkel,
+// dunkle Linienfarben werden auf hellere Töne derselben Farbe umgesetzt.
+(function () {
+  const FARBE = { '#1d5f99': '#5aa7f0', '#c2410c': '#f07a3e', '#2f855a': '#3fc98c', '#2f7d3a': '#4cc263', '#6b4fa8': '#a590f2',
+    '#993300': '#e3803f', '#9a6b2f': '#d8a35c', '#0e7c86': '#2fc6d1', '#c2187a': '#f25cab', '#1d2329': '#e9eef4', '#7b8692': '#9eabb9',
+    '#8a939c': '#9eabb9', '#c00': '#ff6b6b', '#d48a00': '#f0aa32', '#1f9d55': '#40d083', '#c0392b': '#ff6f5e', '#5d6872': '#94a2b3',
+    '#e2e6ea': '#26313f', '#cfd5db': '#3a4656', '#9aa4ae': '#5b6878', '#f0c8c3': '#5a3a36', '#eeb021': '#f2c040',
+    'rgba(255,255,255,.7)': 'rgba(20,27,36,.85)' };
+  const um = v => {
+    if (typeof v === 'string') { const k = v.toLowerCase(); return FARBE[k] || v; }
+    if (Array.isArray(v)) return v.map(um);
+    if (v && typeof v === 'object') { const o = {}; for (const k in v) o[k] = um(v[k]); return o; }
+    return v;
+  };
+  const nacht = (traces, layout) => {
+    traces = um(traces || []); layout = um(layout || {});
+    layout.paper_bgcolor = 'rgba(0,0,0,0)'; layout.plot_bgcolor = 'rgba(0,0,0,0)';
+    layout.font = Object.assign({ color: '#c9d4e0' }, layout.font || {});
+    layout.legend = Object.assign({}, layout.legend || {}, { bgcolor: 'rgba(0,0,0,0)', font: Object.assign({ color: '#c9d4e0' }, (layout.legend || {}).font || {}) });
+    layout.hoverlabel = Object.assign({ bgcolor: '#141b24', bordercolor: '#3a4656', font: { color: '#e9eef4' } }, layout.hoverlabel || {});
+    for (const k of Object.keys(layout)) if (/^[xy]axis\d*$/.test(k) && layout[k]) {
+      const a = layout[k]; a.gridcolor = a.gridcolor || '#26313f'; a.linecolor = '#3a4656'; a.zerolinecolor = a.zerolinecolor || '#3a4656';
+      a.tickfont = Object.assign({ color: '#94a2b3' }, a.tickfont || {});
+      if (a.title && typeof a.title === 'object') a.title.font = Object.assign({ color: '#c9d4e0' }, a.title.font || {});
+    }
+    return [traces, layout];
+  };
+  const react = Plotly.react.bind(Plotly);
+  Plotly.react = (id, traces, layout, cfg) => { const [t, l] = nacht(traces, layout); return react(id, t, l, cfg); };
+})();
+</script>
 <style>
   body { font-family: Arial, "Segoe UI", sans-serif; margin: 0; background: #fff; color: #1d2329; }
   header { display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
@@ -40,6 +72,23 @@
     #chart3 { height: 520px; }
   }
 </style>
+<style id="nachtstil">
+  /* Nachtmodus seit 23.12.2026 (wie dashboard.html) */
+  :root { color-scheme: dark; }
+  body { background: radial-gradient(1100px 600px at 0% -10%, #0f2742 0%, transparent 60%), radial-gradient(900px 500px at 100% 0%, #1a1b22 0%, transparent 55%), #0a0e13 !important;
+         background-attachment: fixed !important; color: #e9eef4 !important; min-height: 100vh; }
+  header { background: linear-gradient(100deg, #07223f, #0b3a6b) !important; color: #f2f6fa !important;
+           border-bottom: 1px solid rgba(0,0,0,.4) !important; box-shadow: 0 2px 14px rgba(0,0,0,.45); }
+  header a, a { color: #8cc8ff !important; }
+  select, button, input { background: #141b24; color: #e9eef4; border: 1px solid #2f3b4a; border-radius: 6px; }
+  button { cursor: pointer; } button:hover { background: #1b2532; }
+  input[type=checkbox] { accent-color: #3d95f0; }
+  header .hinweis, #status { color: #a9bcd0 !important; }
+  #status.err { color: #ff8a80 !important; }
+  .hinweis { color: #94a2b3 !important; }
+  #info, #info2, #info3 { color: #e9eef4 !important; }
+  h2 { color: #c9d4e0 !important; }
+</style>
 </head>
 <body>
 <header>
@@ -59,6 +108,7 @@
   <button id="reload">Aktualisieren</button>
   <label><input type="checkbox" id="auto" checked> automatisch alle 5 min</label>
   <a href="kosten.html" style="color:#1d5f99">→ Heizkosten</a>
+  <a href="dashboard.html" style="color:#1d5f99">→ Dashboard</a>
   <span class="hinweis">Linien ein-/ausblenden: Klick auf den Eintrag in der Legende</span>
   <span id="status"></span>
 </header>

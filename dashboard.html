@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<title>Heizung – Dashboard</title>
+<style>
+  /* Nachtmodus, angelehnt an den Buderus-Look (Anthrazit/Titanium-Schwarz, Buderus-Blau, kühles Hellblau als Akzent).
+     Keine offiziellen Buderus-Farbwerte – Annäherung. */
+  :root {
+    color-scheme: dark;
+    --bg: #0c1117; --card: #141b24; --line: #26313f; --text: #e9eef4; --muted: #94a2b3;
+    --s1: #3d95f0; --s2: #ec6a2a; --s3: #12b08f; --soll: #8d99a8;
+    --pipe: #2f3b4a; --ok: #34c06a; --warn: #e3a21a; --err: #ef5350;
+    --wp-a: #111d2c; --wp-b: #142438; --wp-r: #22405f;       /* Wärmepumpe: Buderus-Blau, sehr dunkel */
+    --oel-a: #1d1711; --oel-b: #251c13; --oel-r: #47331f;    /* Ölkessel: dunkles Kupfer */
+    --raum-a: #111b17; --raum-b: #14231d; --raum-r: #23423a; /* Räume: dunkles Petrol */
+    --neu-a: #161b22; --neu-b: #1a2029; --neu-r: #2b3441;    /* Kosten/Allgemein: Anthrazit */
+    --kopf-a: #07223f; --kopf-b: #0b3a6b; --kopf-t: #f2f6fa; --kopf-m: #a9bcd0; --kopf-l: #8cc8ff;
+    --seite: radial-gradient(1100px 600px at 0% -10%, #0f2742 0%, transparent 60%),
+             radial-gradient(900px 500px at 100% 0%, #1a1b22 0%, transparent 55%), #0a0e13;
+  }
+  * { box-sizing: border-box; }
+  body { font-family: Arial, "Segoe UI", sans-serif; margin: 0; background: var(--seite); background-attachment: fixed; color: var(--text); min-height: 100vh; }
+  header { display: flex; gap: 10px 16px; align-items: center; flex-wrap: wrap; padding: 8px 14px;
+           background: linear-gradient(100deg, var(--kopf-a), var(--kopf-b)); color: var(--kopf-t); border-bottom: 1px solid rgba(0,0,0,.25);
+           font-size: 14px; position: sticky; top: 0; z-index: 5; box-shadow: 0 2px 14px rgba(0,0,0,.45); }
+  header b { font-size: 16px; letter-spacing: .2px; }
+  header a { color: var(--kopf-l); }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+          font-size: 13px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07); white-space: nowrap; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.err { background: var(--err); }
+  .dot.puls { animation: puls 1.6s ease-in-out infinite; }
+  @keyframes puls { 50% { opacity: .35; } }
+  #stand { color: var(--kopf-m); font-size: 13px; }
+  main { padding: 12px; display: grid; gap: 12px; max-width: 1500px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; box-shadow: 0 1px 2px rgba(0,0,0,.35), 0 6px 18px rgba(0,0,0,.25); }
+  .ton-wp   { background: linear-gradient(160deg, var(--wp-a), var(--wp-b)) !important; border-color: var(--wp-r) !important; }
+  .ton-oel  { background: linear-gradient(160deg, var(--oel-a), var(--oel-b)) !important; border-color: var(--oel-r) !important; }
+  .ton-raum { background: linear-gradient(160deg, var(--raum-a), var(--raum-b)) !important; border-color: var(--raum-r) !important; }
+  .ton-neu  { background: linear-gradient(160deg, var(--neu-a), var(--neu-b)) !important; border-color: var(--neu-r) !important; }
+  .card h2 { font-size: 14px; margin: 0 0 6px; color: var(--muted); font-weight: 600; }
+  /* Kennzahlen */
+  #kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; box-shadow: 0 1px 2px rgba(0,0,0,.35), 0 4px 12px rgba(0,0,0,.2); }
+  .kpi .l { font-size: 12px; color: var(--muted); }
+  .kpi .v { font-size: 26px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kpi .v small { font-size: 14px; font-weight: 400; color: var(--muted); }
+  .kpi .s { font-size: 12px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  /* Anlage + Räume */
+  #mitte { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(260px, 1fr); gap: 12px; }
+  @media (max-width: 900px) { #mitte { grid-template-columns: 1fr; } }
+  #schema svg { width: 100%; height: auto; display: block; }
+  main > *, #mitte > * { min-width: 0; }
+  .rohr { fill: none; stroke: var(--pipe); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+  .fluss { fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 2 16;
+           animation: fliessen 1s linear infinite; transition: stroke .8s, opacity .8s; }
+  .fluss.steht { animation-play-state: paused; opacity: .25; }
+  @keyframes fliessen { to { stroke-dashoffset: -18; } }
+  .geraet { fill: var(--card); stroke: var(--muted); stroke-width: 2; }
+  .txt { fill: var(--text); font-size: 15px; }
+  .txt.m { fill: var(--muted); font-size: 13px; }
+  .txt.b { font-weight: 700; }
+  .badge rect { fill: var(--card); stroke-width: 2; rx: 6; }
+  .badge text { fill: var(--text); font-size: 14px; font-weight: 700; text-anchor: middle; dominant-baseline: central; font-variant-numeric: tabular-nums; }
+  .badge .n { fill: var(--muted); font-size: 11px; font-weight: 400; }
+  #luefter { transform-origin: 115px 205px; animation: drehen 2s linear infinite; }
+  #luefter.steht { animation-play-state: paused; }
+  @keyframes drehen { to { transform: rotate(360deg); } }
+  #flamme { opacity: 0; transition: opacity .6s; }
+  #flamme.an { opacity: 1; }
+  #flamme path { transform-origin: 560px 318px; animation: flackern .35s ease-in-out infinite alternate; }
+  #flamme path:nth-child(2) { animation-duration: .27s; }
+  @keyframes flackern { from { transform: scaleY(.85) skewX(-3deg); } to { transform: scaleY(1.1) skewX(3deg); } }
+  #schnee { opacity: 0; transition: opacity .6s; }
+  #schnee.an { opacity: 1; animation: drehen 6s linear infinite; transform-origin: 175px 145px; }
+  /* Räume */
+  .raum { border-top: 1px solid var(--line); padding: 10px 0 8px; }
+  .raum:first-of-type { border-top: 0; padding-top: 2px; }
+  .raum .kopf { display: flex; justify-content: space-between; align-items: baseline; }
+  .raum .name { font-weight: 700; }
+  .raum .ist { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .raum .ist small { font-size: 14px; color: var(--muted); font-weight: 400; }
+  .raum .zeile { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
+  .balken { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 5px 0 3px; }
+  .balken i { display: block; height: 100%; width: 0; border-radius: 4px; transition: width 1.2s ease; }
+  .tr-up { color: var(--s2); } .tr-down { color: var(--s1); }
+  /* Verläufe */
+  #verlaeufe { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; }
+  @media (max-width: 520px) { #verlaeufe { grid-template-columns: 1fr; } }
+  .diag { position: relative; }
+  .diag svg { width: 100%; height: 170px; display: block; touch-action: pan-y; }
+  .legende { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 0 0 2px; }
+  .legende span::before { content: ""; display: inline-block; width: 14px; height: 3px; border-radius: 2px;
+                          background: var(--c); vertical-align: middle; margin-right: 5px; }
+  .legende span.gestr::before { background: repeating-linear-gradient(90deg, var(--c) 0 4px, transparent 4px 7px); }
+  .tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 6px;
+         padding: 5px 8px; font-size: 12px; line-height: 1.45; box-shadow: 0 4px 14px rgba(0,0,0,.5); display: none; white-space: nowrap; z-index: 3; }
+  .ax { fill: var(--muted); font-size: 11px; }
+  .gr { stroke: var(--line); stroke-width: 1; }
+  /* Meldungen */
+  #meldungen details { border-top: 1px solid var(--line); padding: 6px 0; font-size: 13px; }
+  #meldungen details:first-of-type { border-top: 0; }
+  #meldungen summary { cursor: pointer; }
+  #meldungen summary span { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 6px; }
+  #meldungen pre { white-space: pre-wrap; font-family: inherit; margin: 6px 0 2px 14px; color: var(--muted); }
+  .hinweis { color: var(--muted); font-size: 12px; line-height: 1.45; }
+  @media (max-width: 760px) {
+    body { -webkit-text-size-adjust: 100%; }
+    main { padding: 8px; gap: 8px; }
+    .kpi .v { font-size: 22px; }
+    #schema .wisch { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    #schema svg { min-width: 680px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <b>Heizung Asternstraße</b>
+  <span class="chip" id="chipWP"><span class="dot"></span><span>Wärmepumpe …</span></span>
+  <span class="chip" id="chipOel"><span class="dot"></span><span>Ölheizung …</span></span>
+  <span id="stand">lade …</span>
+  <a href="index.html">→ Verlauf</a>
+  <a href="kosten.html">→ Heizkosten</a>
+</header>
+
+<main>
+  <section id="kpis"></section>
+
+  <section id="mitte">
+    <div class="card ton-wp" id="schema">
+      <h2>Anlage (live, Wasserfluss animiert)</h2>
+      <div class="wisch"><svg viewBox="0 0 1000 470" role="img" aria-label="Schema der Heizungsanlage mit aktuellen Temperaturen">
+        <!-- Rohre (Grund) -->
+        <path class="rohr" d="M200 160 H810"/>
+        <path class="rohr" d="M810 400 H120 V340"/>
+        <path class="rohr" d="M290 160 V400"/>
+        <path class="rohr" d="M560 160 V215 M560 325 V400"/>
+        <path class="rohr" d="M810 160 H885 V400 H810" style="stroke-width:6"/>
+        <!-- Fluss (animiert, in Fließrichtung gezeichnet) -->
+        <path id="fVL" class="fluss" d="M200 160 H810"/>
+        <path id="fHaus" class="fluss" d="M810 160 H885 V400 H810"/>
+        <path id="fRL" class="fluss" d="M810 400 H120 V340"/>
+        <path id="fUeb" class="fluss steht" d="M290 160 V400"/>
+        <path id="fKes" class="fluss steht" d="M560 160 V215 M560 325 V400"/>
+
+        <!-- Wärmepumpe -->
+        <rect class="geraet" x="30" y="110" width="170" height="230" rx="12"/>
+        <circle cx="115" cy="205" r="52" fill="none" stroke="var(--line)" stroke-width="2"/>
+        <g id="luefter" class="steht">
+          <path d="M115 205 C 105 175, 120 160, 128 158 C 130 175, 124 192, 115 205 Z" fill="var(--muted)"/>
+          <path d="M115 205 C 105 175, 120 160, 128 158 C 130 175, 124 192, 115 205 Z" fill="var(--muted)" transform="rotate(120 115 205)"/>
+          <path d="M115 205 C 105 175, 120 160, 128 158 C 130 175, 124 192, 115 205 Z" fill="var(--muted)" transform="rotate(240 115 205)"/>
+          <circle cx="115" cy="205" r="7" fill="var(--text)"/>
+        </g>
+        <g id="schnee" stroke="var(--s1)" stroke-width="3" stroke-linecap="round">
+          <path d="M175 128 V162 M160 136 L190 154 M160 154 L190 136"/>
+        </g>
+        <text class="txt b" x="115" y="282" text-anchor="middle">Wärmepumpe</text>
+        <text class="txt m" x="115" y="302" text-anchor="middle" id="tWPstatus">–</text>
+        <text class="txt m" x="115" y="322" text-anchor="middle" id="tWPkomp">–</text>
+
+        <!-- Außentemperatur -->
+        <g transform="translate(40 40)">
+          <path d="M8 0 a6 6 0 0 1 12 0 v26 a11 11 0 1 1 -12 0 z" fill="none" stroke="var(--muted)" stroke-width="2"/>
+          <circle cx="14" cy="35" r="6" fill="var(--s1)" id="thermoKugel"/>
+          <text class="txt b" x="34" y="20" id="tAussen">–</text>
+          <text class="txt m" x="34" y="38">außen (TL2)</text>
+        </g>
+
+        <!-- Überströmventil -->
+        <path d="M278 268 L302 268 L278 292 L302 292 Z" class="geraet"/>
+        <text class="txt m" x="310" y="275">Überström-</text>
+        <text class="txt m" x="310" y="291">ventil</text>
+        <text class="txt m" x="310" y="307" id="tUeb" style="font-size:12px">fließt beim Abtauen</text>
+
+        <!-- Rückschlagklappe -->
+        <path d="M345 148 L365 160 L345 172 Z M367 146 V174" class="geraet"/>
+        <text class="txt m" x="356" y="194" text-anchor="middle" style="font-size:11px">Rückschlag</text>
+
+        <!-- Ölkessel -->
+        <rect class="geraet" x="500" y="215" width="120" height="110" rx="8"/>
+        <text class="txt b" x="560" y="240" text-anchor="middle">Ölkessel</text>
+        <text class="txt b" x="560" y="268" text-anchor="middle" id="tKessel" style="font-size:20px">–</text>
+        <g id="flamme">
+          <path d="M560 318 C 545 305, 548 292, 556 282 C 556 292, 566 294, 563 284 C 575 296, 576 308, 560 318 Z" fill="#f47230"/>
+          <path d="M560 318 C 553 310, 554 302, 559 296 C 560 303, 566 304, 564 298 C 569 306, 567 313, 560 318 Z" fill="#f2c200"/>
+        </g>
+        <!-- Ventil (Shelly-Kugelhahn) -->
+        <circle cx="560" cy="362" r="13" class="geraet"/>
+        <path id="ventilStrich" d="M560 351 V373" stroke="var(--text)" stroke-width="3" stroke-linecap="round" style="transform-origin:560px 362px; transition: transform 1s"/>
+        <text class="txt m" x="582" y="358">Ventil</text>
+        <text class="txt b" x="582" y="376" id="tVentil">–</text>
+
+        <!-- Puffer -->
+        <rect class="geraet" x="190" y="368" width="50" height="66" rx="14"/>
+        <text class="txt m" x="215" y="452" text-anchor="middle" style="font-size:12px">Puffer 60 l</text>
+
+        <!-- Haus -->
+        <path class="geraet" d="M800 128 L885 62 L970 128"/>
+        <rect class="geraet" x="810" y="128" width="150" height="312" rx="4"/>
+        <g stroke="var(--muted)" stroke-width="3">
+          <path d="M900 230 V320 M912 230 V320 M924 230 V320 M936 230 V320"/>
+        </g>
+        <text class="txt b" x="885" y="112" text-anchor="middle" style="font-size:13px">Haus</text>
+        <text class="txt m" x="918" y="345" text-anchor="middle" style="font-size:12px">Heizkörper</text>
+        <text class="txt m" x="885" y="205" text-anchor="middle" style="font-size:12px" id="tHausVentil">–</text>
+
+        <!-- Temperatur-Schilder -->
+        <g class="badge" id="bVLWP" transform="translate(255 122)"><rect x="-44" y="-17" width="88" height="34"/><text y="-4">–</text><text class="n" y="10">vlWP</text></g>
+        <g class="badge" id="bSoll" transform="translate(255 205)"><rect x="-44" y="-17" width="88" height="34" style="stroke:var(--soll)"/><text y="-4">–</text><text class="n" y="10">Soll-Vorlauf</text></g>
+        <g class="badge" id="bVLHZ" transform="translate(740 122)"><rect x="-44" y="-17" width="88" height="34"/><text y="-4">–</text><text class="n" y="10">vlHZ</text></g>
+        <g class="badge" id="bRLHZ" transform="translate(740 438)"><rect x="-44" y="-17" width="88" height="34"/><text y="-4">–</text><text class="n" y="10">rlHZ</text></g>
+        <g class="badge" id="bRLWP" transform="translate(120 440)"><rect x="-44" y="-17" width="88" height="34"/><text y="-4">–</text><text class="n" y="10">rlWP</text></g>
+        <g class="badge" id="bVLOel" transform="translate(470 190)"><rect x="-44" y="-17" width="88" height="34"/><text y="-4">–</text><text class="n" y="10">vlÖl (Eintritt)</text></g>
+        <g class="badge" id="bRLOel" transform="translate(470 352)"><rect x="-44" y="-17" width="88" height="34"/><text y="-4">–</text><text class="n" y="10">rlÖl (Austritt)</text></g>
+        <g class="badge" id="bFluss" transform="translate(430 122)"><rect x="-50" y="-17" width="100" height="34" style="stroke:var(--line)"/><text y="-4">–</text><text class="n" y="10">Durchfluss</text></g>
+      </svg></div>
+      <div class="hinweis">Auf dem Handy seitlich wischen. Punkte im Rohr = Wasserfluss, Tempo nach Durchfluss, Farbe nach Temperatur (blau kühl → rot warm). Kessel-Zweig fließt, wenn das Ventil offen ist (die WP-Pumpe drückt das Wasser durch den Kessel in den Rücklauf vor dem Puffer). Flamme = Brennerlauf erkannt aus dem Anstieg der Kesseltemperatur.</div>
+    </div>
+
+    <div class="card ton-raum" id="raeume">
+      <h2>Räume</h2>
+      <div id="raumListe"></div>
+      <div class="hinweis" id="raumHinweis"></div>
+    </div>
+  </section>
+
+  <section id="verlaeufe"></section>
+
+  <section class="card ton-neu" id="meldungen">
+    <h2>Meldungen (ntfy, letzte 24 h)</h2>
+    <div id="meldListe" class="hinweis">lade …</div>
+  </section>
+
+  <p class="hinweis" style="margin:0 4px 12px">
+    Daten: ThingSpeak (nur Lese-Schlüssel), Aktualisierung alle 2 min. WP-Werte aus EMS (Kanal 3193846/3215958), Kessel und Heizkreis (422528), Räume (3612645, alle 10 min).
+    Außentemperatur = Fühler TL2 am Lufteintritt der WP (beim Abtauen verfälscht; im Verlauf ohne Abtauspitzen). Kosten heute mit 0,30 EUR/kWh Strom, 1,60 EUR/l Heizöl, 2,5 l/h Flamme (wie kosten.html).
+    COP momentan = Wärmeleistung / elektrische Leistung der WP; COP heute aus den Energiezählern seit 00:00.
+  </p>
+</main>
+
+<script>
+// ---------- Einstellungen (nur Read-Keys) ----------
+const K = {
+  wp:    { id: 3193846, key: 'N5ZLD81CUO9U7UWG' },  // f1 vlWP, f2 rlWP, f3 PC0 l/h, f4 Kompressor %, f5 Pumpe %, f6 el. Leistung W, f7 TL2
+  st:    { id: 3215958, key: 'RD5QB548LXB42P4S' },  // f1 Soll-Vorlauf, f2 Strom kWh, f3 Wärme kWh, f4 Starts, f5 hp, f6 Ventil %, f7 Wärmeleistung kW, status
+  kes:   { id: 422528,  key: 'PCDEH5IIXV1BGMGO' },  // f4 vlHZ, f5 rlHZ, f6 vlÖl, f7 rlÖl
+  raum:  { id: 3612645, key: 'JTR97GFWY0Q0AAVP' },  // f1–f3 WZ Ist/Soll/Ventil, f4–f6 Küche, f7 Büro Ist
+};
+const NTFY = 'https://ntfy.sh/GerdsPush/json?poll=1&since=24h';
+const PREIS_STROM = 0.30, PREIS_OEL = 1.60, OEL_LPH = 2.5;
+
+const $ = id => document.getElementById(id);
+const num = v => v == null || v === '' || v === 'nan' ? NaN : parseFloat(v);
+const ok = Number.isFinite;
+const f = (v, n = 1) => ok(v) ? v.toLocaleString('de-DE', { minimumFractionDigits: n, maximumFractionDigits: n }) : '–';
+const uhr = t => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+async function lesen(ch, stunden, extra = '') {
+  const start = new Date(Date.now() - stunden * 3600e3).toISOString().slice(0, 19).replace('T', ' ');
+  const r = await fetch(`https://api.thingspeak.com/channels/${ch.id}/feeds.json?api_key=${ch.key}&start=${encodeURIComponent(start)}&results=8000${extra}`);
+  if (!r.ok) throw new Error(`Kanal ${ch.id}: HTTP ${r.status}`);
+  const j = await r.json();
+  return (j.feeds || []).map(e => ({ ...e, t: Date.parse(e.created_at) }));
+}
+const letzter = (arr, feld) => { for (let i = arr.length - 1; i >= 0; i--) { const v = num(arr[i][feld]); if (ok(v)) return { v, t: arr[i].t }; } return { v: NaN, t: 0 }; };
+const reihe = (arr, feld) => arr.map(e => ({ t: e.t, v: num(e[feld]) })).filter(p => ok(p.v));
+
+// Temperaturfarbe: 25 °C blau → 60 °C rot
+function tFarbe(t) {
+  if (!ok(t)) return css('--pipe');
+  const x = Math.max(0, Math.min(1, (t - 25) / 35));
+  const a = [37, 125, 224], b = [222, 60, 40];
+  return `rgb(${a.map((c, i) => Math.round(c + (b[i] - c) * x)).join(',')})`;
+}
+
+// Zahl weich hochzählen
+const alt = new Map();
+function zaehle(el, ziel, n = 1, suffix = '') {
+  if (!el) return;
+  if (!ok(ziel)) { el.innerHTML = '–'; alt.delete(el); return; }
+  const von = alt.has(el) ? alt.get(el) : ziel; alt.set(el, ziel);
+  const t0 = performance.now(), dauer = 900;
+  const schritt = now => {
+    const p = Math.min(1, (now - t0) / dauer), e = 1 - Math.pow(1 - p, 3);
+    el.innerHTML = f(von + (ziel - von) * e, n) + suffix;
+    if (p < 1) requestAnimationFrame(schritt);
+  };
+  requestAnimationFrame(schritt);
+}
+function badge(id, wert, n = 1, einheit = ' °C', farbe = true) {
+  const g = $(id); if (!g) return;
+  g.querySelector('text').textContent = ok(wert) ? f(wert, n) + einheit : '–';
+  if (farbe) g.querySelector('rect').style.stroke = tFarbe(wert);
+}
+function fluss(id, laeuft, temp, lph) {
+  const p = $(id);
+  p.classList.toggle('steht', !laeuft);
+  p.style.stroke = tFarbe(temp);
+  // Tempo: 1000 l/h ≈ 0,9 s je Strich-Abstand
+  const dauer = ok(lph) && lph > 0 ? Math.max(0.3, Math.min(3, 900 / lph)) : 1.6;
+  p.style.animationDuration = dauer + 's';
+}
+
+// Brennerläufe aus den Kesseltemperaturen (gleiche Erkennung wie Live-Diagramm, kosten.html und Sketch)
+function brenner(Cc) {
+  const L = [];
+  let akt = false, st = 0, en = 0, k0 = 0, k1 = 0, pause = 0, pt = null, pk = NaN;
+  const ab = () => { akt = false; pause = 0; if (k1 - k0 >= 4 && k1 >= 40) L.push([st, Math.max(st + 2 * 60e3, en - 6 * 60e3)]); };
+  for (const e of Cc) {
+    const v6 = num(e.field6), v7 = num(e.field7);
+    const k = Math.max(ok(v6) ? v6 : -99, ok(v7) ? v7 : -99);
+    if (k < -50) continue;
+    if (pt === null || e.t <= pt || (e.t - pt) / 60e3 > 6) { if (akt) ab(); }
+    else {
+      const anstieg = (k - pk) / ((e.t - pt) / 60e3) * 2;
+      if (anstieg >= 0.6 && k > 25) { if (!akt) { akt = true; st = pt; k0 = pk; } en = e.t; k1 = k; pause = 0; }
+      else if (akt) { if (pause === 0 && anstieg > -0.5) pause = 1; else ab(); }
+    }
+    pt = e.t; pk = k;
+  }
+  const laeuftJetzt = akt && pt && Date.now() - en < 8 * 60e3;
+  if (akt && k1 - k0 >= 4 && k1 >= 40) L.push([st, Math.max(st + 2 * 60e3, en - 6 * 60e3)]);
+  return { L, laeuftJetzt };
+}
+
+const HP = { 0: 'Heizen', 5: 'Aus', 10: 'Abtauen', 20: 'Abtauen (aktiv)' };
+const OEL = { OEL_EIN: 'Ölheizung EIN', OEL_AUS: 'Ölheizung AUS', OEL_AUS_KESSEL: 'Restwärme Kessel wird genutzt' };
+
+// ---------- Verlaufsdiagramm (eine Achse je Diagramm, Fadenkreuz + Tooltip) ----------
+function diagramm(box, titel, serien, opt = {}) {
+  let card = box.querySelector(`[data-t="${titel}"]`);
+  if (!card) {
+    card = document.createElement('div'); card.className = 'card diag ton-' + (opt.ton || 'neu'); card.dataset.t = titel;
+    card.innerHTML = `<h2>${titel}</h2><div class="legende"></div><svg></svg><div class="tip"></div>`;
+    box.appendChild(card);
+  }
+  const svg = card.querySelector('svg'), tip = card.querySelector('.tip');
+  card.querySelector('.legende').innerHTML = serien.length > 1
+    ? serien.map(s => `<span class="${s.dash ? 'gestr' : ''}" style="--c:${s.farbe}">${s.name}</span>`).join('') : '';
+  const W = svg.clientWidth || 400, H = 170, m = { l: 38, r: 10, t: 8, b: 20 };
+  const t1 = Date.now(), t0 = t1 - 24 * 3600e3;
+  const alle = serien.flatMap(s => s.d.map(p => p.v));
+  if (!alle.length) { svg.innerHTML = `<text class="ax" x="${W / 2}" y="${H / 2}" text-anchor="middle">keine Daten</text>`; return; }
+  let lo = Math.min(...alle), hi = Math.max(...alle);
+  if (opt.null) lo = Math.min(lo, 0);
+  if (hi - lo < (opt.minSpanne || 2)) { const mid = (hi + lo) / 2, s = (opt.minSpanne || 2) / 2; lo = mid - s; hi = mid + s; }
+  const pad = (hi - lo) * 0.08; lo -= opt.null && lo === 0 ? 0 : pad; hi += pad;
+  const X = t => m.l + (t - t0) / (t1 - t0) * (W - m.l - m.r);
+  const Y = v => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+  // Gitter: 4 Linien
+  let g = '';
+  const step = schritt((hi - lo) / 4);
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step)
+    g += `<line class="gr" x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${m.l - 5}" y="${Y(v) + 4}" text-anchor="end">${f(Math.abs(v) < 1e-9 ? 0 : v, step < 1 ? 1 : 0)}</text>`;
+  const h0 = new Date(t0); h0.setMinutes(0, 0, 0);
+  for (let t = h0.getTime() + 3600e3; t < t1; t += 3600e3) {
+    const d = new Date(t); if (d.getHours() % 6) continue;
+    g += `<line class="gr" x1="${X(t)}" x2="${X(t)}" y1="${m.t}" y2="${H - m.b}" style="opacity:.6"/><text class="ax" x="${X(t)}" y="${H - 5}" text-anchor="middle">${p2(d.getHours())}:00</text>`;
+  }
+  // Bänder (z. B. Öl EIN)
+  for (const [a, b, farbe] of (opt.baender || []))
+    g += `<rect x="${X(Math.max(a, t0))}" y="${m.t}" width="${Math.max(3, X(b) - X(Math.max(a, t0)))}" height="${H - m.t - m.b}" fill="${farbe}" opacity=".28"/>`;
+  // Linien (Lücken > 25 min werden nicht verbunden)
+  let lines = '';
+  for (const s of serien) {
+    let d = '', prev = null;
+    for (const p of s.d) { if (p.t < t0) continue; d += (prev && p.t - prev.t < 25 * 60e3 ? 'L' : 'M') + X(p.t).toFixed(1) + ' ' + Y(p.v).toFixed(1); prev = p; }
+    lines += `<path d="${d}" fill="none" stroke="${s.farbe}" stroke-width="2" stroke-linejoin="round" ${s.dash ? 'stroke-dasharray="5 4"' : ''}></path>`;
+    // Endwert direkt beschriften
+    const lp = s.d[s.d.length - 1];
+    if (lp) lines += `<circle cx="${X(lp.t)}" cy="${Y(lp.v)}" r="3.5" fill="${s.farbe}" stroke="var(--card)" stroke-width="2"/>`;
+  }
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = g + lines + `<line id="kreuz" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)" stroke-width="1" style="display:none"/><g id="punkte"></g>` +
+                  `<rect x="${m.l}" y="0" width="${W - m.l - m.r}" height="${H}" fill="transparent" class="hit"/>`;
+  // Einblend-Animation der Linien
+  svg.querySelectorAll('path').forEach(p => {
+    if (p.getAttribute('stroke-dasharray')) return;
+    const len = p.getTotalLength(); p.style.strokeDasharray = len; p.style.strokeDashoffset = len;
+    p.getBoundingClientRect(); p.style.transition = 'stroke-dashoffset 1.4s ease-out'; p.style.strokeDashoffset = 0;
+  });
+  const kreuz = svg.querySelector('#kreuz'), punkte = svg.querySelector('#punkte');
+  const zeigen = ev => {
+    const r = svg.getBoundingClientRect(); const x = (ev.clientX - r.left) / r.width * W;
+    const t = t0 + (x - m.l) / (W - m.l - m.r) * (t1 - t0);
+    let html = `<b>${uhr(t)}</b>`, dots = '';
+    for (const s of serien) {
+      let best = null, bd = 1e18; for (const p of s.d) { const dd = Math.abs(p.t - t); if (dd < bd) { bd = dd; best = p; } }
+      if (best && bd < 20 * 60e3) { html += `<br><span style="color:${s.farbe}">●</span> ${s.name}: ${f(best.v, s.n ?? 1)}${s.einheit || ''}`; dots += `<circle cx="${X(best.t)}" cy="${Y(best.v)}" r="4" fill="${s.farbe}" stroke="var(--card)" stroke-width="2"/>`; }
+    }
+    kreuz.setAttribute('x1', x); kreuz.setAttribute('x2', x); kreuz.style.display = '';
+    punkte.innerHTML = dots; tip.innerHTML = html; tip.style.display = 'block';
+    const px = (x / W) * r.width; tip.style.left = Math.min(r.width - tip.offsetWidth - 4, Math.max(4, px + 12)) + 'px'; tip.style.top = '40px';
+  };
+  const weg = () => { kreuz.style.display = 'none'; punkte.innerHTML = ''; tip.style.display = 'none'; };
+  const hit = svg.querySelector('.hit');
+  hit.addEventListener('pointermove', zeigen); hit.addEventListener('pointerdown', zeigen); hit.addEventListener('pointerleave', weg);
+}
+const p2 = n => String(n).padStart(2, '0');
+function schritt(x) { const e = Math.pow(10, Math.floor(Math.log10(x))); const m = x / e; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * e; }
+
+// ---------- Kennzahlen ----------
+const KPI_TON = { kA: 'wp', kV: 'wp', kK: 'wp', kP: 'wp', kF: 'wp', kC: 'wp', kE: 'neu', kO: 'oel' };
+function kpi(id, label, html, sub = '') {
+  let el = $(id);
+  if (!el) { el = document.createElement('div'); el.className = 'kpi ton-' + (KPI_TON[id] || 'neu'); el.id = id; el.innerHTML = `<div class="l"></div><div class="v"></div><div class="s"></div>`; $('kpis').appendChild(el); }
+  el.querySelector('.l').textContent = label;
+  if (html !== null) el.querySelector('.v').innerHTML = html;
+  el.querySelector('.s').innerHTML = sub;
+  return el.querySelector('.v');
+}
+
+// ---------- Laden und Anzeigen ----------
+let daten = null;
+async function aktualisieren() {
+  try {
+    const [A, B, C, R] = await Promise.all([lesen(K.wp, 25), lesen(K.st, 25, '&status=true'), lesen(K.kes, 25), lesen(K.raum, 25)]);
+    daten = { A, B, C, R };
+    anzeigen();
+    meldungen();
+  } catch (e) {
+    $('stand').textContent = 'Fehler: ' + e.message;
+  }
+}
+
+function anzeigen() {
+  const { A, B, C, R } = daten;
+  const vl = letzter(A, 'field1'), rl = letzter(A, 'field2'), komp = letzter(A, 'field4'), pel = letzter(A, 'field6'), tl2 = letzter(A, 'field7');
+  const pc0last = A.length ? A[A.length - 1] : null; const pc0 = pc0last ? num(pc0last.field3) : NaN;
+  const soll = letzter(B, 'field1'), hp = letzter(B, 'field5'), ventil = letzter(B, 'field6'), pth = letzter(B, 'field7');
+  const statusE = [...B].reverse().find(e => e.status); const oelSt = statusE ? statusE.status : '';
+  const vlHZ = letzter(C, 'field4'), rlHZ = letzter(C, 'field5'), vlOel = letzter(C, 'field6'), rlOel = letzter(C, 'field7');
+  const hpS = ok(hp.v) ? hp.v : -1;
+  const abtau = hpS === 10 || hpS === 20, heizt = hpS === 0 && komp.v > 0;
+  const { L: laeufe, laeuftJetzt } = brenner(C);
+  const kesselT = Math.max(ok(vlOel.v) ? vlOel.v : -99, ok(rlOel.v) ? rlOel.v : -99);
+
+  // Kopfzeile
+  const stand = Math.max(vl.t, soll.t);
+  const alter = (Date.now() - stand) / 60e3;
+  $('stand').textContent = `Stand ${uhr(stand)}` + (alter > 10 ? ` – seit ${Math.round(alter)} min keine neuen Daten!` : '');
+  const chipWP = $('chipWP');
+  chipWP.querySelector('.dot').className = 'dot ' + (alter > 10 ? 'err' : abtau ? 'warn puls' : heizt ? 'ok puls' : '');
+  chipWP.lastElementChild.textContent = 'Wärmepumpe: ' + (HP[hpS] || '?') + (heizt ? ` ${f(komp.v, 0)} %` : '');
+  const chipOel = $('chipOel');
+  const oelAn = oelSt.startsWith('OEL_EIN');
+  chipOel.querySelector('.dot').className = 'dot ' + (laeuftJetzt ? 'err puls' : oelAn ? 'warn' : oelSt === 'OEL_AUS_KESSEL' ? 'warn' : 'ok');
+  chipOel.lastElementChild.textContent = (OEL[oelSt] || oelSt || 'Ölheizung ?') + (laeuftJetzt ? ' · Brenner läuft' : '');
+
+  // Heute (seit 00:00)
+  const mitternacht = new Date(); mitternacht.setHours(0, 0, 0, 0);
+  const ersterHeute = (arr, feld) => { let v = NaN; for (const e of arr) { if (e.t < mitternacht) { const x = num(e[feld]); if (ok(x)) v = x; } else break; } if (ok(v)) return v; const e = arr.find(e => e.t >= mitternacht && ok(num(e[feld]))); return e ? num(e[feld]) : NaN; };
+  const dStrom = letzter(B, 'field2').v - ersterHeute(B, 'field2');
+  const dWaerme = letzter(B, 'field3').v - ersterHeute(B, 'field3');
+  const dStarts = letzter(B, 'field4').v - ersterHeute(B, 'field4');
+  const oelMin = laeufe.filter(([s]) => s >= mitternacht.getTime()).reduce((s, [a, b]) => s + (b - a) / 60e3, 0);
+  const oelL = oelMin / 60 * OEL_LPH;
+  const eur = (ok(dStrom) ? dStrom * PREIS_STROM : 0) + oelL * PREIS_OEL;
+
+  zaehle(kpi('kA', 'Außen (TL2)', null, abtau ? 'beim Abtauen verfälscht' : 'Lufteintritt WP'), tl2.v, 1, ' <small>°C</small>');
+  zaehle(kpi('kV', 'Vorlauf WP', null, `Soll ${f(soll.v, 0)} °C · ${ok(vl.v - soll.v) ? (vl.v - soll.v >= 0 ? '+' : '') + f(vl.v - soll.v, 1) + ' K' : ''}`), vl.v, 1, ' <small>°C</small>');
+  zaehle(kpi('kK', 'Kompressor', null, `Pumpe ${f(letzter(A, 'field5').v, 0)} % · Starts heute ${ok(dStarts) ? f(dStarts, 0) : '–'}`), komp.v, 0, ' <small>%</small>');
+  const copM = pth.v > 0 && pel.v > 100 ? pth.v * 1000 / pel.v : NaN;
+  zaehle(kpi('kP', 'Leistung', null, `elektrisch ${f(pel.v / 1000, 2)} kW · COP jetzt ${f(copM, 1)}`), pth.v, 1, ' <small>kW Wärme</small>');
+  zaehle(kpi('kF', 'Durchfluss', null, ok(pc0) ? 'PC0 Wärmepumpe' : 'unter Messbereich'), pc0, 0, ' <small>l/h</small>');
+  zaehle(kpi('kC', 'COP heute', null, `Wärme ${f(dWaerme, 1)} kWh / Strom ${f(dStrom, 1)} kWh`), dStrom > 0.2 ? dWaerme / dStrom : NaN, 2);
+  zaehle(kpi('kE', 'Kosten heute', null, `Strom ${f(dStrom * PREIS_STROM, 2)} € · Öl ${f(oelL, 1)} l = ${f(oelL * PREIS_OEL, 2)} €`), eur, 2, ' <small>€</small>');
+  zaehle(kpi('kO', 'Kessel', null, `${OEL[oelSt] || oelSt || '–'} · Ventil ${f(ventil.v, 0)} %${laeufe.length ? ' · Brenner 24 h: ' + laeufe.length + '×' : ''}`), kesselT > -50 ? kesselT : NaN, 1, ' <small>°C</small>');
+
+  // Schema
+  $('luefter').classList.toggle('steht', !(komp.v > 0) || abtau);
+  $('luefter').style.animationDuration = komp.v > 0 ? (2.4 - komp.v / 100 * 1.9).toFixed(2) + 's' : '2s';
+  $('schnee').classList.toggle('an', abtau);
+  $('tWPstatus').textContent = HP[hpS] || '–';
+  $('tWPkomp').textContent = komp.v > 0 ? `Kompressor ${f(komp.v, 0)} %` : 'Kompressor aus';
+  $('tAussen').textContent = ok(tl2.v) ? f(tl2.v, 1) + ' °C' : '–';
+  $('thermoKugel').setAttribute('fill', tl2.v < 0 ? css('--s1') : tl2.v < 8 ? css('--s3') : css('--s2'));
+  const wasserLaeuft = ok(pc0) ? pc0 > 0 : (komp.v > 0 || abtau);
+  fluss('fVL', wasserLaeuft, vl.v, ok(pc0) ? pc0 : 500);
+  fluss('fHaus', wasserLaeuft, ok(vlHZ.v) ? vlHZ.v : vl.v, ok(pc0) ? pc0 : 500);
+  fluss('fRL', wasserLaeuft, rl.v, ok(pc0) ? pc0 : 500);
+  fluss('fUeb', abtau, vl.v, 1500);
+  $('tUeb').textContent = abtau ? 'fließt jetzt (Abtauen)' : 'fließt beim Abtauen';
+  fluss('fKes', ventil.v > 0, rlOel.v, 300 + ventil.v * 40);
+  $('ventilStrich').style.transform = `rotate(${Math.min(90, (ventil.v || 0) * 4.5) - 90}deg)`;   // 0 % quer = zu, 20 % = längs
+  $('tVentil').textContent = ok(ventil.v) ? f(ventil.v, 0) + ' %' : '–';
+  $('flamme').classList.toggle('an', !!laeuftJetzt);
+  $('tKessel').textContent = kesselT > -50 ? f(kesselT, 1) + ' °C' : '–';
+  badge('bVLWP', vl.v); badge('bSoll', soll.v, 0, ' °C', false); badge('bVLHZ', vlHZ.v); badge('bRLHZ', rlHZ.v); badge('bRLWP', rl.v);
+  badge('bVLOel', vlOel.v); badge('bRLOel', rlOel.v); badge('bFluss', ok(pc0) ? pc0 : NaN, 0, ' l/h', false);
+
+  // Räume
+  const raeume = [
+    { name: 'Wohnzimmer', ist: 'field1', soll: 'field2', ventil: 'field3', farbe: css('--s1') },
+    { name: 'Küche', ist: 'field4', soll: 'field5', ventil: 'field6', farbe: css('--s2') },
+    { name: 'Büro', ist: 'field7', farbe: css('--s3') },
+  ];
+  const liste = $('raumListe');
+  let ventSum = 0, ventN = 0;
+  raeume.forEach((r, i) => {
+    let el = liste.children[i];
+    if (!el) { el = document.createElement('div'); el.className = 'raum';
+      el.innerHTML = `<div class="kopf"><span class="name"></span><span class="ist"></span></div><div class="balken"><i></i></div><div class="zeile"><span class="a"></span><span class="b"></span></div>`;
+      liste.appendChild(el); }
+    const ist = letzter(R, r.ist), soll = r.soll ? letzter(R, r.soll) : { v: NaN }, vent = r.ventil ? letzter(R, r.ventil) : { v: NaN };
+    // Trend: letzte Stunde
+    const vor = R.filter(e => e.t <= ist.t - 55 * 60e3 && ok(num(e[r.ist]))).pop();
+    const tr = vor ? ist.v - num(vor[r.ist]) : NaN;
+    el.querySelector('.name').innerHTML = `<span style="color:${r.farbe}">●</span> ${r.name}`;
+    zaehle(el.querySelector('.ist'), ist.v, 1, ' <small>°C</small>');
+    el.querySelector('.balken i').style.width = ok(vent.v) ? vent.v + '%' : '0';
+    el.querySelector('.balken i').style.background = r.farbe;
+    el.querySelector('.balken').style.display = ok(vent.v) ? '' : 'none';
+    el.querySelector('.a').innerHTML = (ok(soll.v) ? `Soll ${f(soll.v, 1)} °C` : 'nur Ist-Wert') + (ok(vent.v) ? ` · Ventil ${f(vent.v, 0)} %` : '');
+    el.querySelector('.b').innerHTML = ok(tr) ? `<span class="${tr > 0.05 ? 'tr-up' : tr < -0.05 ? 'tr-down' : ''}">${tr > 0.05 ? '▲' : tr < -0.05 ? '▼' : '►'} ${tr >= 0 ? '+' : ''}${f(tr, 1)} K/h</span>` : '';
+    if (ok(vent.v)) { ventSum += vent.v; ventN++; }
+  });
+  $('raumHinweis').textContent = `Thermostate über Shelly BLU Gateway, Werte alle 10 min (Stand ${uhr(letzter(R, 'field1').t)}).`;
+  $('tHausVentil').textContent = ventN ? `Ventile Ø ${f(ventSum / ventN, 0)} %` : '';
+
+  // Verläufe 24 h
+  const box = $('verlaeufe');
+  const tl2Reihe = reihe(A, 'field7');
+  const med = tl2Reihe.length ? [...tl2Reihe].map(p => p.v).sort((a, b) => a - b)[Math.floor(tl2Reihe.length / 2)] : 0;
+  const oelBaender = [];
+  { let an = null; for (const e of B) { if (!e.status) continue; const ein = e.status.startsWith('OEL_EIN'); if (ein && an === null) an = e.t; if (!ein && an !== null) { oelBaender.push([an, e.t, css('--s2')]); an = null; } } if (an !== null) oelBaender.push([an, Date.now(), css('--s2')]); }
+  const abtauBaender = [];
+  { let an = null; for (const e of B) { const h = num(e.field5); const ab = h === 10 || h === 20; if (ab && an === null) an = e.t; if (!ab && an !== null) { abtauBaender.push([an, e.t, css('--s1')]); an = null; } } }
+  diagramm(box, 'Vorlauf WP und Soll (°C) – blaue Streifen = Abtauen', [
+    { name: 'Vorlauf WP', d: reihe(A, 'field1'), farbe: css('--s1'), einheit: ' °C' },
+    { name: 'Soll-Vorlauf', d: reihe(B, 'field1'), farbe: css('--soll'), dash: true, einheit: ' °C', n: 0 },
+  ], { baender: abtauBaender, minSpanne: 6, ton: 'wp' });
+  diagramm(box, 'Räume (°C)', [
+    { name: 'Wohnzimmer', d: reihe(R, 'field1'), farbe: css('--s1'), einheit: ' °C' },
+    { name: 'Küche', d: reihe(R, 'field4'), farbe: css('--s2'), einheit: ' °C' },
+    { name: 'Büro', d: reihe(R, 'field7'), farbe: css('--s3'), einheit: ' °C' },
+  ], { minSpanne: 2, ton: 'raum' });
+  diagramm(box, 'Außentemperatur TL2 (°C, ohne Abtauspitzen)', [
+    { name: 'Außen', d: tl2Glatt(tl2Reihe, abtauBaender), farbe: css('--s1'), einheit: ' °C' },
+  ], { minSpanne: 4, ton: 'wp' });
+  diagramm(box, 'Kompressor (%)', [
+    { name: 'Kompressor', d: reihe(A, 'field4'), farbe: css('--s1'), einheit: ' %', n: 0 },
+  ], { null: true, minSpanne: 20, ton: 'wp' });
+  diagramm(box, 'Ölkessel (°C) – orange Streifen = Ölheizung EIN', [
+    { name: 'Kessel', d: C.map(e => ({ t: e.t, v: Math.max(num(e.field6) || -99, num(e.field7) || -99) })).filter(p => p.v > -50), farbe: css('--s2'), einheit: ' °C' },
+  ], { baender: oelBaender, minSpanne: 10, ton: 'oel' });
+  diagramm(box, 'Heizkreis Haus (°C)', [
+    { name: 'vlHZ', d: reihe(C, 'field4'), farbe: css('--s2'), einheit: ' °C' },
+    { name: 'rlHZ', d: reihe(C, 'field5'), farbe: css('--s1'), einheit: ' °C' },
+  ], { minSpanne: 6, ton: 'neu' });
+}
+
+async function meldungen() {
+  try {
+    const t = await (await fetch(NTFY)).text();
+    const M = t.trim().split('\n').map(l => { try { return JSON.parse(l); } catch (e) { return null; } })
+               .filter(m => m && m.event === 'message').sort((a, b) => b.time - a.time).slice(0, 15);
+    $('meldListe').className = '';
+    $('meldListe').innerHTML = M.length ? M.map(m => {
+      const d = new Date(m.time * 1000);
+      return `<details><summary><span>${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })} ${uhr(d)}</span>${esc(m.title || '')}</summary><pre>${esc(m.message || '')}</pre></details>`;
+    }).join('') : '<span class="hinweis">keine Meldungen in den letzten 24 h (ntfy hält Nachrichten nur etwa 12 h)</span>';
+  } catch (e) { $('meldListe').textContent = 'Meldungen nicht abrufbar.'; }
+}
+function tl2Glatt(d, abtau) {
+  const frei = d.filter(p => !abtau.some(([a, b]) => p.t >= a - 2 * 60e3 && p.t <= b + 15 * 60e3));
+  return frei.filter((p, i) => {
+    const nb = frei.slice(Math.max(0, i - 7), i + 8).map(q => q.v).sort((x, y) => x - y);
+    return p.v <= nb[Math.floor(nb.length / 2)] + 2;
+  });
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+aktualisieren();
+setInterval(aktualisieren, 2 * 60 * 1000);
+let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => daten && anzeigen(), 250); });
+</script>
+</body>
+</html>
