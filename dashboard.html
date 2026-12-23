@@ -86,6 +86,10 @@
   .raum .zeile { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
   .balken { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 5px 0 3px; }
   .balken i { display: block; height: 100%; width: 0; border-radius: 4px; transition: width 1.2s ease; }
+  .hk-glut { transition: opacity 1.2s, fill 1.2s; }
+  .hk-glut.an { animation: glut 3s ease-in-out infinite; }
+  @keyframes glut { 50% { filter: brightness(1.25); } }
+  .hk-txt { paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
   .tr-up { color: var(--s2); } .tr-down { color: var(--s1); }
   /* Verläufe */
   #verlaeufe { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; }
@@ -153,10 +157,8 @@
         <path class="rohr" d="M810 400 H120 V340"/>
         <path class="rohr" d="M290 160 V400"/>
         <path class="rohr" d="M560 160 V215 M560 325 V400"/>
-        <path class="rohr" d="M810 160 H885 V400 H810" style="stroke-width:6"/>
         <!-- Fluss (animiert, in Fließrichtung gezeichnet) -->
         <path id="fVL" class="fluss" d="M200 160 H810"/>
-        <path id="fHaus" class="fluss" d="M810 160 H885 V400 H810"/>
         <path id="fRL" class="fluss" d="M810 400 H120 V340"/>
         <path id="fUeb" class="fluss steht" d="M290 160 V400"/>
         <path id="fKes" class="fluss steht" d="M560 160 V215 M560 325 V400"/>
@@ -216,12 +218,9 @@
         <!-- Haus -->
         <path class="geraet" d="M800 128 L885 62 L970 128"/>
         <rect class="geraet" x="810" y="128" width="150" height="312" rx="4"/>
-        <g stroke="var(--muted)" stroke-width="3">
-          <path d="M900 230 V320 M912 230 V320 M924 230 V320 M936 230 V320"/>
-        </g>
         <text class="txt b" x="885" y="112" text-anchor="middle" style="font-size:13px">Haus</text>
-        <text class="txt m" x="918" y="345" text-anchor="middle" style="font-size:12px">Heizkörper</text>
-        <text class="txt m" x="885" y="205" text-anchor="middle" style="font-size:12px" id="tHausVentil">–</text>
+        <!-- Heizkörper Büro, Wohnzimmer, Küche (seit 23.12.2026): Vorlauf-Strang rechts, Rücklauf-Strang links -->
+        <g id="hkGruppe"></g>
 
         <!-- Temperatur-Schilder -->
         <g class="badge" id="bVLWP" transform="translate(255 122)"><rect x="-44" y="-17" width="88" height="34"/><text y="-4">–</text><text class="n" y="10">vlWP</text></g>
@@ -251,7 +250,7 @@
   </section>
 
   <p class="hinweis" style="margin:0 4px 12px">
-    Daten: ThingSpeak (nur Lese-Schlüssel), Aktualisierung alle 2 min. WP-Werte aus EMS (Kanal 3193846/3215958), Kessel und Heizkreis (422528), Räume (3612645, alle 10 min).
+    Im Haus zusätzlich 10 Heizkörper mit normalen Thermostatventilen (nicht fernauslesbar, Sammelsymbol ×10). Daten: ThingSpeak (nur Lese-Schlüssel), Aktualisierung alle 2 min. WP-Werte aus EMS (Kanal 3193846/3215958), Kessel und Heizkreis (422528), Räume (3612645, alle 10 min).
     Außentemperatur = Fühler TL2 am Lufteintritt der WP (beim Abtauen verfälscht; im Verlauf ohne Abtauspitzen). Kosten heute mit 0,30 EUR/kWh Strom, 1,60 EUR/l Heizöl, 2,5 l/h Flamme (wie kosten.html).
     COP momentan = Wärmeleistung / elektrische Leistung der WP; COP heute aus den Energiezählern seit 00:00.
   </p>
@@ -497,7 +496,7 @@ function anzeigen() {
   $('thermoKugel').setAttribute('fill', tl2.v < 0 ? css('--s1') : tl2.v < 8 ? css('--s3') : css('--s2'));
   const wasserLaeuft = ok(pc0) ? pc0 > 0 : (komp.v > 0 || abtau);
   fluss('fVL', wasserLaeuft, vl.v, ok(pc0) ? pc0 : 500);
-  fluss('fHaus', wasserLaeuft, ok(vlHZ.v) ? vlHZ.v : vl.v, ok(pc0) ? pc0 : 500);
+  heizkoerperAktualisieren(R, wasserLaeuft, ok(vlHZ.v) ? vlHZ.v : vl.v, ok(rlHZ.v) ? rlHZ.v : rl.v);
   fluss('fRL', wasserLaeuft, rl.v, ok(pc0) ? pc0 : 500);
   fluss('fUeb', abtau, vl.v, 1500);
   $('tUeb').textContent = abtau ? 'fließt jetzt (Abtauen)' : 'fließt beim Abtauen';
@@ -513,7 +512,7 @@ function anzeigen() {
   const raeume = [
     { name: 'Wohnzimmer', ist: 'field1', soll: 'field2', ventil: 'field3', farbe: css('--s1') },
     { name: 'Küche', ist: 'field4', soll: 'field5', ventil: 'field6', farbe: css('--s2') },
-    { name: 'Büro', ist: 'field7', farbe: css('--s3') },
+    { name: 'Büro', ist: 'field7', ventil: 'field8', farbe: css('--s3') },
   ];
   const liste = $('raumListe');
   let ventSum = 0, ventN = 0;
@@ -531,12 +530,11 @@ function anzeigen() {
     el.querySelector('.balken i').style.width = ok(vent.v) ? vent.v + '%' : '0';
     el.querySelector('.balken i').style.background = r.farbe;
     el.querySelector('.balken').style.display = ok(vent.v) ? '' : 'none';
-    el.querySelector('.a').innerHTML = (ok(soll.v) ? `Soll ${f(soll.v, 1)} °C` : 'nur Ist-Wert') + (ok(vent.v) ? ` · Ventil ${f(vent.v, 0)} %` : '');
+    el.querySelector('.a').innerHTML = (ok(soll.v) ? `Soll ${f(soll.v, 1)} °C` : 'Ist-Wert') + (ok(vent.v) ? ` · Ventil ${f(vent.v, 0)} %` : '');
     el.querySelector('.b').innerHTML = ok(tr) ? `<span class="${tr > 0.05 ? 'tr-up' : tr < -0.05 ? 'tr-down' : ''}">${tr > 0.05 ? '▲' : tr < -0.05 ? '▼' : '►'} ${tr >= 0 ? '+' : ''}${f(tr, 1)} K/h</span>` : '';
     if (ok(vent.v)) { ventSum += vent.v; ventN++; }
   });
   $('raumHinweis').textContent = `Thermostate über Shelly BLU Gateway, Werte alle 10 min (Stand ${uhr(letzter(R, 'field1').t)}).`;
-  $('tHausVentil').textContent = ventN ? `Ventile Ø ${f(ventSum / ventN, 0)} %` : '';
 
   // Verläufe 24 h
   const box = $('verlaeufe');
@@ -590,6 +588,52 @@ function tl2Glatt(d, abtau) {
   });
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// Heizkörper im Haus zeichnen (einmalig)
+const HK = [ { name: 'Büro', ist: 'field7', ventil: 'field8' }, { name: 'WZ', ist: 'field1', soll: 'field2', ventil: 'field3' }, { name: 'Küche', ist: 'field4', soll: 'field5', ventil: 'field6' } ];
+(function heizkoerperZeichnen() {
+  let g = '<path class="rohr" style="stroke-width:6" d="M810 160 H944 V420 H904"/><path class="rohr" style="stroke-width:6" d="M826 206 V400 H810 M846 420 H826 V400"/>';
+  const fl = '<path id="fHaus" class="fluss" d="M810 160 H944 V420 H904"/><path id="fHausR" class="fluss" d="M826 206 V400 H810"/><path id="fWeitere" class="fluss" style="stroke-width:3" d="M846 420 H826 V400"/>';
+  let rohre = '', koerper = '';
+  HK.forEach((h, i) => {
+    const y = 190 + i * 80;                      // Oberkante Heizkörper
+    rohre += `<path class="rohr" style="stroke-width:5" d="M944 ${y + 8} H924 M846 ${y + 26} H826"/>`;
+    rohre += `<path id="fHK${i}" class="fluss" style="stroke-width:3" d="M944 ${y + 8} H924 M846 ${y + 26} H826"/>`;
+    let rippen = ''; for (let k = 0; k < 7; k++) rippen += `M${853 + k * 11} ${y + 4} V${y + 30} `;
+    koerper += `<rect x="846" y="${y}" width="78" height="34" rx="4" class="geraet"/>
+      <rect id="gHK${i}" class="hk-glut" x="848" y="${y + 2}" width="74" height="30" rx="3" opacity="0" fill="#ec6a2a"/>
+      <path d="${rippen}" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round" opacity=".8"/>
+      <text class="txt b hk-txt" x="885" y="${y - 6}" text-anchor="middle" style="font-size:12px" id="tHKn${i}">${h.name}</text>
+      <text class="txt b hk-txt" x="885" y="${y + 48}" text-anchor="middle" style="font-size:11px; font-weight:400" id="tHKv${i}">–</text>`;
+  });
+  // 10 weitere Heizkörper mit normalen Thermostatventilen (nicht fernauslesbar) – ein Sammelsymbol
+  let rw = ''; for (let k = 0; k < 5; k++) rw += `M${853 + k * 11} 412 V428 `;
+  koerper += `<rect x="846" y="408" width="58" height="24" rx="4" class="geraet" style="stroke-dasharray:4 3"/>
+      <rect id="gWeitere" class="hk-glut" x="848" y="410" width="54" height="20" rx="3" opacity="0" fill="#ec6a2a"/>
+      <path d="${rw}" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" opacity=".8"/>
+      <text class="txt b hk-txt" x="875" y="425" text-anchor="middle" style="font-size:13px">×10</text>
+      <text class="txt m" x="885" y="457" text-anchor="middle" style="font-size:11px">+10 Heizkörper, normale Ventile</text>`;
+  $('hkGruppe').innerHTML = g + rohre + fl + koerper;
+})();
+function heizkoerperAktualisieren(R, laeuft, vlHZ, rlHZ) {
+  fluss('fHaus', laeuft, vlHZ, 500);
+  fluss('fHausR', laeuft, rlHZ, 500);
+  fluss('fWeitere', laeuft, rlHZ, 300);
+  $('gWeitere').setAttribute('opacity', laeuft ? '0.3' : '0');
+  $('gWeitere').setAttribute('fill', tFarbe(vlHZ));
+  HK.forEach((h, i) => {
+    const ist = letzter(R, h.ist).v, ventil = h.ventil ? letzter(R, h.ventil).v : NaN;
+    const offen = ok(ventil) ? ventil > 0 : laeuft;          // Ventil unbekannt (z. B. Büro vor 23.12.2026) → offen angenommen
+    fluss('fHK' + i, laeuft && offen, vlHZ, ok(ventil) ? 150 + ventil * 6 : 400);
+    const gl = $('gHK' + i);
+    const anteil = ok(ventil) ? ventil / 100 : NaN;
+    gl.setAttribute('opacity', laeuft && ok(anteil) ? (0.12 + 0.6 * anteil).toFixed(2) : laeuft ? '0.18' : '0');
+    gl.setAttribute('fill', tFarbe(vlHZ));
+    gl.classList.toggle('an', laeuft && anteil > 0);
+    $('tHKn' + i).textContent = h.name + ' ' + (ok(ist) ? f(ist, 1) + ' °C' : '–');
+    $('tHKv' + i).textContent = ok(ventil) ? 'Ventil ' + f(ventil, 0) + ' %' : 'Ventil –';
+  });
+}
 
 // Ganzseitige Anlage: Link dashboard.html#anlage (auch als Lesezeichen / Home-Bildschirm nutzbar)
 function vollbildPruefen() {
