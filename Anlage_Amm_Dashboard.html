@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<title>Heizung Amm – Wärmepumpe Vitocal 252-A (Beispieldaten)</title>
+<style>
+  /* Formatvorlage: Dashboard Heizung Asternstraße (Nachtmodus). Alle Werte hier sind SIMULIERT. */
+  :root {
+    color-scheme: dark;
+    --bg: #0c1117; --card: #141b24; --line: #26313f; --text: #e9eef4; --muted: #94a2b3;
+    --s1: #3d95f0; --s2: #ec6a2a; --s3: #12b08f; --s4: #e3a21a; --soll: #8d99a8;
+    --pipe: #2f3b4a; --ok: #34c06a; --warn: #e3a21a; --err: #ef5350;
+    --vl: #e0533f; --rl: #3d7fe0; --kw: #2fae5b;
+    --wp-a: #111d2c; --wp-b: #142438; --wp-r: #22405f;
+    --oel-a: #1d1711; --oel-b: #251c13; --oel-r: #47331f;
+    --raum-a: #111b17; --raum-b: #14231d; --raum-r: #23423a;
+    --neu-a: #161b22; --neu-b: #1a2029; --neu-r: #2b3441;
+    --kopf-a: #07223f; --kopf-b: #0b3a6b; --kopf-t: #f2f6fa; --kopf-m: #a9bcd0; --kopf-l: #8cc8ff;
+  }
+  * { box-sizing: border-box; }
+  body { font-family: Arial, "Segoe UI", sans-serif; margin: 0; color: var(--text); min-height: 100vh;
+         background: radial-gradient(1100px 600px at 0% -10%, #0f2742 0%, transparent 60%), radial-gradient(900px 500px at 100% 0%, #1a1b22 0%, transparent 55%), #0a0e13;
+         background-attachment: fixed; }
+  header { display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; padding: 8px 14px; position: sticky; top: 0; z-index: 5;
+           background: linear-gradient(100deg, var(--kopf-a), var(--kopf-b)); color: var(--kopf-t); box-shadow: 0 2px 14px rgba(0,0,0,.45); font-size: 14px; }
+  header b { font-size: 16px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 13px;
+          border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07); white-space: nowrap; }
+  .chip.sim { border-color: #e3a21a; color: #ffd27a; background: rgba(227,162,26,.12); font-weight: 700; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.err { background: var(--err); } .dot.blau { background: var(--s1); }
+  .dot.puls { animation: puls 1.6s ease-in-out infinite; } @keyframes puls { 50% { opacity: .35; } }
+  header button, header select { font: inherit; font-size: 13px; background: #141b24; color: var(--text); border: 1px solid #2f3b4a; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+  header button:hover { background: #1b2532; }
+  #zeit { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 15px; }
+  #regler { width: 180px; accent-color: var(--s1); }
+  main { padding: 12px; display: grid; gap: 12px; max-width: 1500px; margin: 0 auto; }
+  main > *, #mitte > * { min-width: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; box-shadow: 0 1px 2px rgba(0,0,0,.35), 0 6px 18px rgba(0,0,0,.25); }
+  .card h2 { font-size: 14px; margin: 0 0 6px; color: var(--muted); font-weight: 600; }
+  .ton-wp   { background: linear-gradient(160deg, var(--wp-a), var(--wp-b)); border-color: var(--wp-r); }
+  .ton-oel  { background: linear-gradient(160deg, var(--oel-a), var(--oel-b)); border-color: var(--oel-r); }
+  .ton-raum { background: linear-gradient(160deg, var(--raum-a), var(--raum-b)); border-color: var(--raum-r); }
+  .ton-neu  { background: linear-gradient(160deg, var(--neu-a), var(--neu-b)); border-color: var(--neu-r); }
+  #kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .kpi { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; box-shadow: 0 1px 2px rgba(0,0,0,.35); }
+  .kpi .l { font-size: 12px; color: var(--muted); }
+  .kpi .v { font-size: 24px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kpi .v small { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .kpi .s { font-size: 12px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kopf2 { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .kopf2 a { color: var(--kopf-l); font-weight: 400; font-size: 13px; text-decoration: none; border: 1px solid var(--wp-r); padding: 3px 10px; border-radius: 999px; }
+  #schema .wisch { overflow-x: auto; }
+  #schema svg { width: 100%; height: auto; display: block; }
+  .rohr { fill: none; stroke: var(--pipe); stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
+  .rohr.d { stroke-width: 5; }
+  .linie { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: .55; }
+  .fluss { fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 2 16;
+           animation: fliessen 1s linear infinite; transition: stroke .8s, opacity .8s; }
+  .fluss.rueck { animation-direction: reverse; }
+  .fluss.steht { animation-play-state: paused; opacity: .15; }
+  @keyframes fliessen { to { stroke-dashoffset: -18; } }
+  .geraet { fill: var(--card); stroke: var(--muted); stroke-width: 2; }
+  .txt { fill: var(--text); font-size: 14px; }
+  .txt.m { fill: var(--muted); font-size: 12px; }
+  .txt.b { font-weight: 700; }
+  .badge rect { fill: var(--card); stroke-width: 2; rx: 6; }
+  .badge text { fill: var(--text); font-size: 13px; font-weight: 700; text-anchor: middle; dominant-baseline: central; font-variant-numeric: tabular-nums; }
+  .badge .n { fill: var(--muted); font-size: 10px; font-weight: 400; }
+  .sensor circle { fill: #0e2a2a; stroke: var(--s3); stroke-width: 2; }
+  .sensor text { fill: var(--s3); font-size: 10px; font-weight: 700; text-anchor: middle; dominant-baseline: central; }
+  .drehen { animation: drehen 1.6s linear infinite; transform-box: fill-box; transform-origin: center; }
+  .drehen.steht { animation-play-state: paused; }
+  @keyframes drehen { to { transform: rotate(360deg); } }
+  #schnee { opacity: 0; transition: opacity .6s; } #schnee.an { opacity: 1; }
+  #glut { opacity: 0; transition: opacity .8s; } #glut.an { opacity: 1; animation: glut 1.2s ease-in-out infinite alternate; }
+  @keyframes glut { to { filter: brightness(1.5); } }
+  .hk-glut { transition: opacity 1.2s, fill 1.2s; }
+  #verlaeufe { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; }
+  @media (max-width: 520px) { #verlaeufe { grid-template-columns: 1fr; } }
+  .diag { position: relative; }
+  .diag svg { width: 100%; height: 160px; display: block; touch-action: pan-y; }
+  .legende { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 0 0 2px; }
+  .legende span::before { content: ""; display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: var(--c); vertical-align: middle; margin-right: 5px; }
+  .legende span.gestr::before { background: repeating-linear-gradient(90deg, var(--c) 0 4px, transparent 4px 7px); }
+  .legende span.band::before { height: 10px; opacity: .45; }
+  .tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px;
+         font-size: 12px; line-height: 1.45; box-shadow: 0 4px 14px rgba(0,0,0,.5); display: none; white-space: nowrap; z-index: 3; }
+  .ax { fill: var(--muted); font-size: 11px; } .gr { stroke: var(--line); stroke-width: 1; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 5px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; border-top: 0; }
+  td.w { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 700; }
+  td .sid { display: inline-block; min-width: 26px; text-align: center; border: 1.5px solid var(--s3); color: var(--s3); border-radius: 999px; font-size: 11px; font-weight: 700; padding: 0 4px; }
+  .hinweis { color: var(--muted); font-size: 12px; line-height: 1.45; }
+  @media (max-width: 760px) { main { padding: 8px; gap: 8px; } #schema svg { min-width: 900px; } #regler { width: 120px; } }
+</style>
+</head>
+<body>
+<header>
+  <b>Heizung Amm</b>
+  <span class="chip sim">⚠ Beispieldaten – simuliert, keine Messwerte</span>
+  <span class="chip" id="chipModus"><span class="dot"></span><span>…</span></span>
+  <span>Simulierte Zeit <span id="zeit">–</span></span>
+  <input type="range" id="regler" min="0" max="719" step="1" value="0" title="Zeitpunkt im simulierten Tag">
+  <button id="play" title="Simulation anhalten / weiterlaufen">⏸</button>
+  <select id="tempo" title="Ablaufgeschwindigkeit">
+    <option value="2">1 h = 2 s</option>
+    <option value="6" selected>1 h = 6 s</option>
+    <option value="20">1 h = 20 s</option>
+    <option value="60">1 h = 1 min</option>
+  </select>
+  <select id="sprung" title="Zu einem typischen Betriebszustand springen">
+    <option value="">Springen zu …</option>
+    <option value="3.1">03:06 E-Patrone (Spitzenlast)</option>
+    <option value="5.8">05:48 Warmwasserbereitung</option>
+    <option value="7.05">07:03 Warmwasser-Zapfung</option>
+    <option value="abtau">nächste Abtauung</option>
+    <option value="15">15:00 milder Nachmittag</option>
+    <option value="23">23:00 Nachtabsenkung</option>
+  </select>
+</header>
+
+<main>
+  <section id="kpis"></section>
+
+  <section class="card ton-wp" id="schema">
+    <h2 class="kopf2"><span>Anlage (Wasserfluss animiert) – Viessmann Vitocal 252-A, Pufferspeicher 200 l, Fußbodenheizung und Heizkörper</span></h2>
+    <div class="wisch">
+    <svg viewBox="0 0 1300 915" role="img" aria-label="Anlagenschema Wärmepumpe und Heizung Amm mit simulierten Werten">
+      <defs>
+        <linearGradient id="gPuffer" x1="0" y1="0" x2="0" y2="1"><stop id="gPo" offset="0" stop-color="#e0533f"/><stop id="gPu" offset="1" stop-color="#3d7fe0"/></linearGradient>
+        <linearGradient id="gWW" x1="0" y1="0" x2="0" y2="1"><stop id="gWo" offset="0" stop-color="#e0533f"/><stop id="gWu" offset="1" stop-color="#3d7fe0"/></linearGradient>
+      </defs>
+
+      <!-- Grundrohre -->
+      <path class="rohr" d="M265 203 V535"/><path class="rohr" d="M300 535 V203"/>
+      <path class="rohr" d="M373 580 H435 V690 H903"/><path class="rohr" d="M903 768 H373"/>
+      <path class="rohr" d="M935 640 V594 M935 573 V452 M935 422 V151 H950 M935 232 H950"/>
+      <path class="rohr" d="M1043 151 H1075 V320 H1013 V422 M1043 232 H1075 M1013 452 V573 M1013 594 V640"/>
+      <path class="rohr" d="M1075 675 H1127 V78 H1200 M1127 128 H1200 M1127 178 H1200"/>
+      <path class="rohr" d="M1200 88 H1188 V805 H1075 M1200 138 H1188 M1200 188 H1188"/>
+      <path class="rohr d" d="M362 535 V330 H462"/><path class="rohr d" d="M470 352 H336 V535"/>
+      <path class="rohr d" d="M622 305 V503 H187 V535 M622 503 H650 M778 503 H816 V768 M816 474 V503"/>
+      <path class="rohr d" d="M849 287 H935"/>
+      <!-- Farbige Leitungen (Vorlauf rot, Rücklauf blau, Kaltwasser grün) -->
+      <path class="linie" stroke="var(--vl)" d="M265 203 V535 M373 580 H435 V690 H903 M935 640 V594 M935 573 V452 M935 422 V151 H950 M935 232 H950 M1075 675 H1127 V78 H1200 M1127 128 H1200 M1127 178 H1200"/>
+      <path class="linie" stroke="var(--rl)" d="M300 535 V203 M903 768 H373 M1043 151 H1075 V320 H1013 V422 M1043 232 H1075 M1013 452 V573 M1013 594 V640 M1200 88 H1188 V805 H1075 M1200 138 H1188 M1200 188 H1188"/>
+      <path class="linie" stroke="var(--vl)" stroke-dasharray="7 6" d="M362 535 V330 H462"/>
+      <path class="linie" stroke="var(--rl)" stroke-dasharray="7 6" d="M470 352 H336 V535"/>
+      <path class="linie" stroke="var(--kw)" d="M622 305 V503 H187 V535 M622 503 H650 M778 503 H816 V768 M816 474 V503"/>
+      <path d="M185 203 L137 290 V535 M70 474 H92 V566 H110" fill="none" stroke="#6b7685" stroke-width="1.5" stroke-dasharray="6 4"/>
+
+      <!-- Fluss -->
+      <path id="fWpVL" class="fluss" d="M265 203 V535"/>
+      <path id="fWpRL" class="fluss" d="M300 535 V203"/>
+      <path id="fPufVL" class="fluss" d="M373 580 H435 V690 H903"/>
+      <path id="fPufRL" class="fluss" d="M903 768 H373"/>
+      <path id="fFbPrimVL" class="fluss" d="M935 640 V594 M935 573 V452"/>
+      <path id="fFbSekVL" class="fluss" d="M935 422 V151 H950 M935 232 H950"/>
+      <path id="fFbSekRL" class="fluss" d="M1043 151 H1075 V320 H1013 V422 M1043 232 H1075"/>
+      <path id="fFbPrimRL" class="fluss" d="M1013 452 V573 M1013 594 V640"/>
+      <path id="fHkVL" class="fluss" d="M1075 675 H1127 V78 H1200 M1127 128 H1200 M1127 178 H1200"/>
+      <path id="fHkRL" class="fluss" d="M1200 88 H1188 V805 H1075 M1200 138 H1188 M1200 188 H1188"/>
+      <path id="fWW" class="fluss" d="M362 535 V330 H462"/>
+      <path id="fZirk" class="fluss" d="M470 352 H336 V535"/>
+      <path id="fKW" class="fluss steht" d="M622 305 V503 H187 V535"/>
+
+      <!-- Außengerät -->
+      <rect class="geraet" x="125" y="108" width="248" height="95" rx="6"/>
+      <circle cx="160" cy="146" r="24" fill="none" stroke="var(--line)" stroke-width="2"/>
+      <g id="luefter" class="drehen"><path d="M160 146 L160 124 M160 146 L179 157 M160 146 L141 157" stroke="var(--muted)" stroke-width="5" stroke-linecap="round"/><circle cx="160" cy="146" r="4" fill="var(--text)"/></g>
+      <g id="schnee" stroke="var(--s1)" stroke-width="2.5" stroke-linecap="round"><path d="M352 118 V140 M342 123 L362 135 M342 135 L362 123"/></g>
+      <text class="txt b" x="262" y="135" text-anchor="middle">Außengerät Vitocal 252-A</text>
+      <text class="txt m" x="262" y="155" text-anchor="middle">max. 12,3 kW Wärmeleistung</text>
+      <text class="txt" x="262" y="182" text-anchor="middle" id="tAG">–</text>
+      <path d="M150 203 L95 300 H115 L168 203 Z" fill="#3a4350" opacity=".6"/>
+      <text class="txt m" x="20" y="335">Kondenswasser in RR</text><text class="txt m" x="20" y="350">mit Begleitheizung</text>
+      <!-- Absperrschieber -->
+      <path class="geraet" d="M255 279 L275 295 V279 L255 295 Z M290 279 L310 295 V279 L290 295 Z"/>
+
+      <!-- Außenfühler -->
+      <rect class="geraet" x="25" y="460" width="45" height="28" rx="3"/><text class="txt b" x="47" y="479" text-anchor="middle" style="font-size:12px">AF</text>
+      <text class="txt m" x="47" y="506" text-anchor="middle">Außenfühler</text>
+
+      <!-- Innengerät -->
+      <rect class="geraet" x="110" y="535" width="263" height="295" rx="6"/>
+      <text class="txt b" x="241" y="558" text-anchor="middle">Innengerät</text>
+      <rect class="geraet" x="172" y="568" width="139" height="34" rx="3"/>
+      <text class="txt" x="241" y="582" text-anchor="middle" style="font-size:12px">Steuerung</text>
+      <text class="txt m" x="241" y="597" text-anchor="middle" id="tSteuer" style="font-size:11px">–</text>
+      <text class="txt m" x="241" y="620" text-anchor="middle" id="tVentil">Umschaltventil: –</text>
+      <rect x="160" y="630" width="162" height="118" rx="20" fill="url(#gWW)" opacity=".35"/>
+      <rect x="160" y="630" width="162" height="118" rx="20" fill="none" stroke="var(--muted)" stroke-width="1.5"/>
+      <text class="txt b" x="241" y="672" text-anchor="middle" id="tWW" style="font-size:20px">–</text>
+      <text class="txt m" x="241" y="692" text-anchor="middle">190 l Warmwasserspeicher</text>
+      <text class="txt m" x="241" y="708" text-anchor="middle">Brauchwasser / Trinkwasser</text>
+      <rect class="geraet" x="130" y="762" width="100" height="38" rx="3"/>
+      <text class="txt" x="180" y="778" text-anchor="middle" style="font-size:12px">E-Patrone</text>
+      <text class="txt m" x="180" y="793" text-anchor="middle" id="tEP">8 kW · aus</text>
+      <path id="glut" d="M235 781 c5 -14 10 14 15 0 c5 -14 10 14 15 0 c5 -14 10 14 15 0" fill="none" stroke="#ff7a3a" stroke-width="3"/>
+      <path d="M235 781 c5 -14 10 14 15 0 c5 -14 10 14 15 0 c5 -14 10 14 15 0" fill="none" stroke="var(--muted)" stroke-width="1.2" opacity=".6"/>
+      <!-- Elektro -->
+      <text class="txt m" x="15" y="58">400 V / 16 A</text><text class="txt m" x="15" y="580">230 V / 16 A</text><text class="txt m" x="15" y="745">400 V / 16 A</text>
+
+      <!-- Warmwasser / Zirkulation -->
+      <path d="M462 330 a20 12 0 0 0 40 0 Z" class="geraet"/><text class="txt m" x="485" y="318" text-anchor="middle">WT / DU</text>
+      <g class="geraet"><circle cx="336" cy="396" r="12"/></g>
+      <g id="pZirk" class="drehen"><path d="M329 390 L343 390 L336 403 Z" fill="var(--muted)"/></g>
+      <text class="txt m" x="352" y="424">Zirk.-pumpe</text>
+      <circle cx="336" cy="436" r="9" class="geraet"/><text class="txt m" x="336" y="440" text-anchor="middle" style="font-size:10px">2</text>
+      <circle cx="336" cy="463" r="9" class="geraet"/><text class="txt m" x="336" y="467" text-anchor="middle" style="font-size:10px">1</text>
+
+      <!-- Kaltwasser -->
+      <text class="txt b" x="622" y="296" text-anchor="middle" style="fill:var(--kw); font-size:12px">KW-Hausanschluss</text>
+      <path class="geraet" d="M612 378 L632 394 V378 L612 394 Z"/>
+      <rect class="geraet" x="650" y="483" width="128" height="42" rx="3"/>
+      <text class="txt m" x="714" y="501" text-anchor="middle">Nachspeisung /</text><text class="txt m" x="714" y="516" text-anchor="middle">Füllstation</text>
+      <circle cx="816" cy="440" r="34" class="geraet"/><text class="txt m" x="816" y="436" text-anchor="middle">AD</text><text class="txt m" x="816" y="451" text-anchor="middle">80 l</text>
+      <circle cx="815" cy="287" r="34" class="geraet"/><text class="txt m" x="815" y="283" text-anchor="middle">AD</text><text class="txt m" x="815" y="298" text-anchor="middle">35 l</text>
+      <path class="geraet" d="M735 760 L755 776 V760 L735 776 Z"/>
+      <circle cx="860" cy="768" r="9" class="geraet"/><text class="txt m" x="860" y="772" text-anchor="middle" style="font-size:10px">1</text>
+
+      <!-- Pufferspeicher -->
+      <path d="M903 648 V880 a86 12 0 0 0 172 0 V648" fill="url(#gPuffer)" opacity=".35"/>
+      <path d="M903 648 V880 a86 12 0 0 0 172 0 V648" class="geraet" fill="none"/>
+      <ellipse cx="989" cy="648" rx="86" ry="12" class="geraet"/>
+      <text class="txt b" x="989" y="760" text-anchor="middle">200 l</text>
+      <text class="txt m" x="989" y="778" text-anchor="middle">Heizwasser-Pufferspeicher</text>
+      <text class="txt b" x="989" y="690" text-anchor="middle" id="tPo">–</text><text class="txt m" x="989" y="706" text-anchor="middle">oben</text>
+      <text class="txt b" x="989" y="836" text-anchor="middle" id="tPu">–</text><text class="txt m" x="989" y="852" text-anchor="middle">unten</text>
+
+      <!-- Fußbodenheizung -->
+      <text class="txt b" x="996" y="72" text-anchor="middle">Fußbodenheizung</text>
+      <rect class="geraet" x="950" y="137" width="93" height="28" rx="2"/><text class="txt" x="996" y="150" text-anchor="middle" style="font-size:11px">FB-VT EG</text><text class="txt m" x="996" y="162" text-anchor="middle" style="font-size:10px">9 Kreise</text>
+      <rect class="geraet" x="950" y="218" width="93" height="28" rx="2"/><text class="txt" x="996" y="231" text-anchor="middle" style="font-size:11px">FB-VT UG</text><text class="txt m" x="996" y="243" text-anchor="middle" style="font-size:10px">5 Kreise</text>
+      <path id="spirale1" d="M996 112 m-10 0 a10 10 0 1 1 20 0 a7 7 0 1 1 -14 0 a4 4 0 1 1 8 0" fill="none" stroke="var(--vl)" stroke-width="1.6" opacity=".6"/>
+      <path id="spirale2" d="M996 198 m-10 0 a10 10 0 1 1 20 0 a7 7 0 1 1 -14 0 a4 4 0 1 1 8 0" fill="none" stroke="var(--vl)" stroke-width="1.6" opacity=".6"/>
+      <rect x="915" y="422" width="115" height="30" fill="#3a4350" stroke="var(--muted)" stroke-width="1.5"/>
+      <path d="M920 452 L935 422 M935 452 L950 422 M950 452 L965 422 M965 452 L980 422 M980 452 L995 422 M995 452 L1010 422 M1010 452 L1025 422" stroke="var(--muted)" stroke-width="1"/>
+      <text class="txt m" x="1048" y="434">Wärmetauscher</text><text class="txt m" x="1048" y="449">(Systemtrennung)</text>
+      <rect x="887" y="353" width="162" height="257" fill="none" stroke="#5b6878" stroke-dasharray="5 4"/>
+      <g class="geraet"><circle cx="1013" cy="372" r="12"/><circle cx="935" cy="540" r="12"/><circle cx="1127" cy="555" r="12"/></g>
+      <g id="pFbSek" class="drehen"><path d="M1006 366 L1020 366 L1013 379 Z" fill="var(--muted)"/></g>
+      <g id="pFbPrim" class="drehen"><path d="M928 546 L942 546 L935 533 Z" fill="var(--muted)"/></g>
+      <g id="pHk" class="drehen"><path d="M1120 561 L1134 561 L1127 548 Z" fill="var(--muted)"/></g>
+      <text class="txt m" x="905" y="544" text-anchor="end">PPE</text><text class="txt m" x="990" y="376" text-anchor="end">PPE</text><text class="txt m" x="1104" y="559" text-anchor="end">PPE</text>
+      <rect class="geraet" x="918" y="573" width="110" height="21" rx="2"/>
+      <text class="txt" x="973" y="588" text-anchor="middle" style="font-size:11px" id="tMischer">Mischer –</text>
+      <circle cx="1075" cy="276" r="9" class="geraet"/><text class="txt m" x="1075" y="280" text-anchor="middle" style="font-size:10px">1</text>
+      <rect x="1098" y="473" width="120" height="115" fill="none" stroke="#5b6878" stroke-dasharray="5 4"/>
+
+      <!-- Heizkörper -->
+      <text class="txt b" x="1230" y="48" text-anchor="middle">Heizkörper</text>
+      <g id="hkGruppe"></g>
+
+      <!-- Messstellen (Sensoren, vorgeschlagen) -->
+      <g id="sensoren"></g>
+    </svg>
+    </div>
+    <div class="hinweis">Grüne Kreise S1–S16 = vorgeschlagene Messstellen (Erklärung in der Tabelle unten). Punkte im Rohr = Wasserfluss, Tempo nach Durchfluss, Farbe nach Temperatur.
+      Schema nach der Reinzeichnung vom 23.12.2026 (Handskizze 25.04.2024). <b>Alle Werte sind simuliert</b> (typischer Wintertag, −2 … +6 °C), keine Messung.</div>
+  </section>
+
+  <section id="verlaeufe"></section>
+
+  <section class="card ton-neu">
+    <h2>Vorgeschlagene Messstellen (Sensoren) und aktuelle Beispielwerte</h2>
+    <table id="sensorTab"><thead><tr><th>Nr.</th><th>Messstelle</th><th>Größe</th><th>Wert (simuliert)</th><th>Wozu</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <p class="hinweis" style="margin:0 4px 14px">
+    Simulationsmodell (vereinfacht): Außentemperatur −2 °C um 03:00 bis +6 °C um 15:00; Heizkurve Vorlauf ≈ 28 + 0,75 · (20 − Außen) °C, Nachtabsenkung 22–05 Uhr;
+    Warmwasserbereitung 05:30–06:15 und 17:00–17:36 (Umschaltventil auf Warmwasser, 55 °C Vorlauf); Zapfungen 07:00 und 19:00; Abtauung etwa alle 90 min unter +3 °C;
+    E-Patrone 02:45–03:30 als Spitzenlast; Mischer regelt den Fußbodenkreis auf ≈ 30 + 0,3 · (20 − Außen) °C; COP aus Außentemperatur und Vorlauf geschätzt.
+    Die Zahlen sind plausibel, aber erfunden – sie zeigen nur, wie ein Dashboard mit echten Messwerten aussehen würde.
+  </p>
+</main>
+
+<script>
+// ================= Simulation eines Wintertags (2-min-Schritte, deterministisch) =================
+const N = 720, DT = 2 / 60;                     // 720 Schritte à 2 min = 24 h
+const $ = id => document.getElementById(id);
+const ok = Number.isFinite;
+const f = (v, n = 1) => ok(v) ? v.toLocaleString('de-DE', { minimumFractionDigits: n, maximumFractionDigits: n }) : '–';
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const hhmm = h => { const m = Math.round(h * 60) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+function zufall(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const rnd = zufall(252); const rausch = a => (rnd() - 0.5) * 2 * a;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+const D = [];
+let po = 40, ww = 50, zirk = 44, stromSum = 0, waermeSum = 0;
+for (let i = 0; i < N; i++) {
+  const h = i * DT, m = i * 2;
+  const ta = 2 - 4 * Math.cos((h - 3) / 24 * 2 * Math.PI) + rausch(0.15);
+  const nacht = h >= 22 || h < 5;
+  const wwPhase = (h >= 5.5 && h < 6.25) || (h >= 17 && h < 17.6);
+  const zapf = (h >= 7 && h < 7.17) || (h >= 19 && h < 19.2);
+  const epat = h >= 2.75 && h < 3.5;
+  const abtau = ta < 3 && !wwPhase && (m % 90) < 6 && h > 0.2;
+  const vlSoll = 28 + (20 - ta) * 0.75 - (nacht ? 4 : 0);
+  let modus = wwPhase ? 'Warmwasser' : abtau ? 'Abtauen' : 'Heizen';
+  let komp = wwPhase ? 90 : clamp(25 + (20 - ta) * 3.5 - (nacht ? 10 : 0), 20, 100);
+  if (abtau) komp = 60;
+  komp = clamp(komp + rausch(2), 0, 100);
+  const pel = 0.25 + komp / 100 * 3.3 + rausch(0.03);
+  let vlWp = wwPhase ? 54 + rausch(0.4) : abtau ? 23 + rausch(0.5) : vlSoll + 3 + rausch(0.3);
+  let cop = wwPhase ? 2.3 : abtau ? 0 : clamp(1.8 + (ta + 5) * 0.09 + (55 - vlWp) * 0.07, 1.5, 5.5);
+  let pth = abtau ? -3.0 : pel * cop;
+  const pE = epat ? 4.0 : 0;                       // E-Patrone Stufe 4 kW
+  if (epat) { vlWp += 3; pth += pE; }
+  const flow = abtau || wwPhase ? 1500 + rausch(20) : 1350 + rausch(25);
+  const rlWp = vlWp - pth * 1000 / (1.163 * flow);
+  // Puffer: wird bei Heizbetrieb Richtung Vorlauf − 1 K geladen, sonst kühlt er aus
+  if (modus === 'Heizen') po += (vlWp - 1 - po) * 0.12; else po -= abtau ? 0.25 : 0.08;
+  // Fußbodenkreis über Mischer und Wärmetauscher
+  const fbZiel = 30 + (20 - ta) * 0.3 - (nacht ? 3 : 0);
+  const hkVL = po, hkRL = po - (nacht ? 5 : 7) + rausch(0.2);
+  const fbPrimVL = Math.min(po, fbZiel + 1.5);
+  const fbSekVL = fbPrimVL - 1.5 + rausch(0.15), fbSekRL = fbSekVL - 4.5 + rausch(0.15), fbPrimRL = fbSekRL + 1.5;
+  const pu = 0.55 * fbPrimRL + 0.45 * hkRL;
+  const mischer = clamp((fbPrimVL - pu) / Math.max(0.5, po - pu) * 100, 0, 100);
+  // Warmwasser
+  if (wwPhase) ww = Math.min(53, ww + 0.35); else ww -= zapf ? 0.6 : 0.018;
+  const zirkAn = h >= 6 && h < 22;
+  zirk = zirkAn ? ww - 3 + rausch(0.2) : zirk + (20 - zirk) * 0.02;
+  const druck = 1.5 + (po - 35) * 0.01 + rausch(0.005);
+  // HK-Ventile (simuliert, Thermostatventile): nachts weiter zu
+  const hkV = [nacht ? 25 : 55, nacht ? 35 : 70, nacht ? 30 : 65].map(v => clamp(v - (ta - 2) * 3 + rausch(3), 5, 100));
+  stromSum += (pel + pE) * DT; waermeSum += Math.max(0, pth) * DT;
+  D.push({ h, ta, modus, wwPhase, zapf, epat, abtau, nacht, vlSoll, komp, pel, pE, cop, pth, flow, vlWp, rlWp, po, pu,
+           fbPrimVL, fbSekVL, fbSekRL, fbPrimRL, mischer, hkVL, hkRL, ww, zirk, zirkAn, druck, hkV, stromSum, waermeSum });
+}
+const tagStrom = stromSum, tagWaerme = waermeSum;
+
+// ================= Hilfen =================
+function tFarbe(t) {
+  if (!ok(t)) return css('--pipe');
+  const x = clamp((t - 20) / 35, 0, 1), a = [61, 127, 224], b = [224, 83, 63];
+  return `rgb(${a.map((c, i) => Math.round(c + (b[i] - c) * x)).join(',')})`;
+}
+function fluss(id, laeuft, temp, lph = 1000, rueck = false) {
+  const p = $(id); p.classList.toggle('steht', !laeuft); p.classList.toggle('rueck', rueck);
+  p.style.stroke = tFarbe(temp); p.style.animationDuration = clamp(900 / lph, 0.3, 3) + 's';
+}
+function drehe(id, an, schnell = 1) { const g = $(id); g.classList.toggle('steht', !an); g.style.animationDuration = (1.8 / schnell).toFixed(2) + 's'; }
+function badge(id, x, y, wert, name, farbe = true, einheit = ' °C', n = 1) {
+  let g = $(id);
+  if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.id = id; g.setAttribute('class', 'badge');
+    g.innerHTML = `<rect x="-42" y="-16" width="84" height="32"/><text y="-4"></text><text class="n" y="9"></text>`; $('sensoren').appendChild(g); }
+  g.setAttribute('transform', `translate(${x} ${y})`);
+  g.children[1].textContent = ok(wert) ? f(wert, n) + einheit : '–'; g.children[2].textContent = name;
+  g.children[0].style.stroke = farbe ? tFarbe(wert) : 'var(--line)';
+}
+
+// Messstellen: Nr., Lage im Schema, Beschriftungsschild, Größe, Wert, Zweck
+const SENS = [
+  { nr: 'S1',  x: 47,   y: 448, bx: 60,   by: 410, name: 'Außen',         groesse: 'Temperatur',        w: d => d.ta,       wozu: 'Führungsgröße der Heizkurve; Bezug für COP und Heizlast (vorhanden als AF)' },
+  { nr: 'S2',  x: 265,  y: 380, bx: 205,  by: 380, name: 'VL WP',         groesse: 'Temperatur',        w: d => d.vlWp,     wozu: 'Vorlauf der Wärmepumpe – Kontrolle der Heizkurve, Abtauung erkennen' },
+  { nr: 'S3',  x: 300,  y: 440, bx: 205,  by: 440, name: 'RL WP',         groesse: 'Temperatur',        w: d => d.rlWp,     wozu: 'Rücklauf WP – mit S2 und S4 die tatsächliche Wärmeleistung' },
+  { nr: 'S4',  x: 300,  y: 240, bx: 205,  by: 240, name: 'Durchfluss WP', groesse: 'Volumenstrom l/h',  w: d => d.flow,     wozu: 'Wärmemenge = Durchfluss × Spreizung; zu wenig Durchfluss = Störungsgefahr', einheit: ' l/h', n: 0, farbe: false },
+  { nr: 'S5',  x: 307,  y: 645, bx: null, name: 'Warmwasser',    groesse: 'Temperatur Speicher', w: d => d.ww,       wozu: 'Speichertemperatur 190 l – Komfort und Legionellenschutz' },
+  { nr: 'S6',  x: 1075, y: 690, bx: null, name: 'Puffer oben',   groesse: 'Temperatur',        w: d => d.po,       wozu: 'Ladezustand Puffer, Versorgung Heizkörper' },
+  { nr: 'S7',  x: 1075, y: 840, bx: null, name: 'Puffer unten',  groesse: 'Temperatur',        w: d => d.pu,       wozu: 'Schichtung; Rücklauf zur WP – je kälter, desto besser der COP' },
+  { nr: 'S8',  x: 935,  y: 497, bx: 870,  by: 497, name: 'FB prim. VL',   groesse: 'Temperatur (TH)',   w: d => d.fbPrimVL, wozu: 'nach dem Mischer – Kontrolle der Mischerregelung' },
+  { nr: 'S9',  x: 935,  y: 380, bx: 870,  by: 380, name: 'FB VL',         groesse: 'Temperatur',        w: d => d.fbSekVL,  wozu: 'Vorlauf Fußbodenheizung nach Wärmetauscher (Estrichschutz, max. ≈ 40 °C)' },
+  { nr: 'S10', x: 1075, y: 300, bx: 1020, by: 300, name: 'FB RL',         groesse: 'Temperatur',        w: d => d.fbSekRL,  wozu: 'Spreizung Fußbodenkreis – hydraulischer Abgleich' },
+  { nr: 'S11', x: 1013, y: 497, bx: 1052, by: 520, name: 'FB prim. RL',   groesse: 'Temperatur (TH)',   w: d => d.fbPrimRL, wozu: 'Wärmetauscher-Wirkung (Grädigkeit S8/S9, S10/S11)' },
+  { nr: 'S12', x: 1127, y: 497, bx: 1250, by: 470, name: 'HK VL',         groesse: 'Temperatur (TH)',   w: d => d.hkVL,     wozu: 'Vorlauf Heizkörperkreis' },
+  { nr: 'S13', x: 1188, y: 497, bx: 1250, by: 520, name: 'HK RL',         groesse: 'Temperatur (TH)',   w: d => d.hkRL,     wozu: 'Rücklauf Heizkörper – Spreizung, Abgleich' },
+  { nr: 'S14', x: 336,  y: 360, bx: 430,  by: 395, name: 'Zirkulation',   groesse: 'Temperatur Rücklauf', w: d => d.zirk,   wozu: 'Zirkulationsverluste, Pumpenzeiten optimieren' },
+  { nr: 'S15', x: 816,  y: 406, bx: 730,  by: 430, name: 'Druck',         groesse: 'Anlagendruck bar',  w: d => d.druck,    wozu: 'Wasserverlust / Ausdehnungsgefäß früh erkennen', einheit: ' bar', n: 2, farbe: false },
+  { nr: 'S16', x: 330,  y: 585, bx: null, name: 'Strom',         groesse: 'el. Leistung kW',   w: d => d.pel + d.pE, wozu: 'Stromzähler WP + E-Patrone – COP und Kosten', einheit: ' kW', n: 2, farbe: false },
+];
+
+// Heizkörper zeichnen
+(function () {
+  let g = '';
+  [['DG', 1, 68], ['EG', 3, 118], ['UG', 3, 168]].forEach(([n, z, y], i) => {
+    let r = ''; for (let k = 0; k < 6; k++) r += `M${1206 + k * 7} ${y + 4} V${y + 18} `;
+    g += `<rect x="1200" y="${y}" width="50" height="22" rx="3" class="geraet"/><rect id="gHK${i}" class="hk-glut" x="1202" y="${y + 2}" width="46" height="18" rx="2" opacity="0"/>
+          <path d="${r}" stroke="var(--muted)" stroke-width="1.6"/><text class="txt m" x="1256" y="${y + 15}">${n} ${z}×</text>`;
+  });
+  $('hkGruppe').innerHTML = g;
+  // Sensor-Markierungen
+  let s = '';
+  for (const S of SENS) {
+    if (S.bx !== null && S.bx !== undefined) s += `<line x1="${S.x}" y1="${S.y}" x2="${S.bx}" y2="${S.by}" stroke="var(--s3)" stroke-width="1" stroke-dasharray="2 3" opacity=".7"/>`;
+    s += `<g class="sensor"><circle cx="${S.x}" cy="${S.y}" r="10"/><text x="${S.x}" y="${S.y + 0.5}">${S.nr.slice(1)}</text></g>`;
+  }
+  $('sensoren').innerHTML = s;
+})();
+
+// ================= Kennzahlen =================
+const KPI_TON = { kM: 'wp', kA: 'wp', kV: 'wp', kK: 'wp', kP: 'wp', kW: 'oel', kPu: 'oel', kE: 'oel', kD: 'neu', kT: 'neu' };
+function kpi(id, label, wert, sub) {
+  let el = $(id);
+  if (!el) { el = document.createElement('div'); el.className = 'kpi ton-' + (KPI_TON[id] || 'neu'); el.id = id; el.innerHTML = '<div class="l"></div><div class="v"></div><div class="s"></div>'; $('kpis').appendChild(el); }
+  el.children[0].textContent = label; el.children[1].innerHTML = wert; el.children[2].innerHTML = sub;
+}
+
+// ================= Verlaufsdiagramme (24 h simuliert, eine Achse je Diagramm) =================
+const DIAG = [
+  { t: 'Wärmepumpe Vorlauf / Rücklauf (°C)', ton: 'wp', s: [['VL WP', 'vlWp', '--vl'], ['RL WP', 'rlWp', '--rl'], ['Soll-Vorlauf Heizen', 'vlSoll', '--soll', true]] },
+  { t: 'Außentemperatur (°C)', ton: 'wp', s: [['Außen (S1)', 'ta', '--s1']] },
+  { t: 'Pufferspeicher (°C)', ton: 'oel', s: [['oben (S6)', 'po', '--vl'], ['unten (S7)', 'pu', '--rl']] },
+  { t: 'Heizkreise Vorlauf (°C)', ton: 'raum', s: [['Fußboden VL (S9)', 'fbSekVL', '--s3'], ['Heizkörper VL (S12)', 'hkVL', '--s2'], ['Fußboden RL (S10)', 'fbSekRL', '--s3', true]] },
+  { t: 'Warmwasser und Zirkulation (°C)', ton: 'oel', s: [['Speicher (S5)', 'ww', '--s2'], ['Zirkulation (S14)', 'zirk', '--s4', true]] },
+  { t: 'Leistung (kW)', ton: 'wp', s: [['Wärme', 'pth', '--s2'], ['Strom WP', 'pel', '--s1'], ['E-Patrone', 'pE', '--err', true]], null: true },
+  { t: 'Kompressor (%)', ton: 'wp', s: [['Kompressor', 'komp', '--s1']], null: true, n: 0 },
+  { t: 'COP (momentan)', ton: 'neu', s: [['COP', 'cop', '--s3']], null: true, n: 2 },
+];
+function baender() {
+  const out = [], typ = [['wwPhase', '--s2'], ['abtau', '--s1'], ['epat', '--err']];
+  for (const [k, c] of typ) { let a = null; D.forEach((d, i) => { if (d[k] && a === null) a = d.h; if (!d[k] && a !== null) { out.push([a, d.h, css(c)]); a = null; } }); }
+  return out;
+}
+const BAND = baender();
+function diagrammeBauen() {
+  const box = $('verlaeufe'); box.innerHTML = '';
+  for (const cfg of DIAG) {
+    const card = document.createElement('div'); card.className = 'card diag ton-' + cfg.ton;
+    card.innerHTML = `<h2>${cfg.t}</h2><div class="legende">${cfg.s.map(([n, , c, d]) => `<span class="${d ? 'gestr' : ''}" style="--c:${css(c)}">${n}</span>`).join('')}` +
+      `<span class="band" style="--c:${css('--s2')}">Warmwasser</span><span class="band" style="--c:${css('--s1')}">Abtauen</span><span class="band" style="--c:${css('--err')}">E-Patrone</span></div><svg></svg><div class="tip"></div>`;
+    box.appendChild(card);
+    const svg = card.querySelector('svg'), tip = card.querySelector('.tip');
+    const W = svg.clientWidth || 420, H = 160, m = { l: 36, r: 10, t: 8, b: 20 };
+    const vals = cfg.s.flatMap(([, k]) => D.map(d => d[k]));
+    let lo = Math.min(...vals), hi = Math.max(...vals); if (cfg.null) lo = Math.min(0, lo);
+    const pad = (hi - lo) * 0.08 || 1; lo -= cfg.null && lo === 0 ? 0 : pad; hi += pad;
+    const X = h => m.l + h / 24 * (W - m.l - m.r), Y = v => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+    const st = schritt((hi - lo) / 4); let g = '';
+    for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) g += `<line class="gr" x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text class="ax" x="${m.l - 4}" y="${Y(v) + 4}" text-anchor="end">${f(Math.abs(v) < 1e-9 ? 0 : v, st < 1 ? 1 : 0)}</text>`;
+    for (let h = 0; h <= 24; h += 6) g += `<text class="ax" x="${X(h)}" y="${H - 5}" text-anchor="${h === 24 ? 'end' : h === 0 ? 'start' : 'middle'}">${String(h).padStart(2, '0')}:00</text>`;
+    for (const [a, b, c] of BAND) g += `<rect x="${X(a)}" y="${m.t}" width="${Math.max(2, X(b) - X(a))}" height="${H - m.t - m.b}" fill="${c}" opacity=".2"/>`;
+    for (const [, k, c, d] of cfg.s) g += `<path d="${D.map((p, i) => (i ? 'L' : 'M') + X(p.h).toFixed(1) + ' ' + Y(p[k]).toFixed(1)).join('')}" fill="none" stroke="${css(c)}" stroke-width="${d ? 1.6 : 2}" ${d ? 'stroke-dasharray="5 4"' : ''} stroke-linejoin="round"/>`;
+    g += `<line class="jetzt" y1="${m.t}" y2="${H - m.b}" stroke="var(--text)" stroke-width="1.5" opacity=".8"/><g class="jpkt"></g>`;
+    g += `<line class="kz" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)" style="display:none"/><rect x="${m.l}" y="0" width="${W - m.l - m.r}" height="${H}" fill="transparent" class="hit"/>`;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = g;
+    cfg.X = X; cfg.Y = Y; cfg.svg = svg;
+    const kz = svg.querySelector('.kz');
+    const zeigen = ev => { const r = svg.getBoundingClientRect(); const x = (ev.clientX - r.left) / r.width * W; const i = clamp(Math.round((x - m.l) / (W - m.l - m.r) * N), 0, N - 1), d = D[i];
+      kz.setAttribute('x1', x); kz.setAttribute('x2', x); kz.style.display = '';
+      tip.innerHTML = `<b>${hhmm(d.h)}</b> · ${d.modus}` + cfg.s.map(([n, k, c]) => `<br><span style="color:${css(c)}">●</span> ${n}: ${f(d[k], cfg.n ?? 1)}`).join('');
+      tip.style.display = 'block'; tip.style.left = Math.min(r.width - tip.offsetWidth - 4, Math.max(4, x / W * r.width + 12)) + 'px'; tip.style.top = '40px'; };
+    const hit = svg.querySelector('.hit');
+    hit.addEventListener('pointermove', zeigen); hit.addEventListener('pointerdown', ev => { zeigen(ev); });
+    hit.addEventListener('pointerleave', () => { kz.style.display = 'none'; tip.style.display = 'none'; });
+    hit.addEventListener('dblclick', ev => { const r = svg.getBoundingClientRect(); idx = clamp(Math.round(((ev.clientX - r.left) / r.width * W - m.l) / (W - m.l - m.r) * N), 0, N - 1); anzeigen(); });
+  }
+}
+function schritt(x) { const e = Math.pow(10, Math.floor(Math.log10(x || 1))); const q = x / e; return (q < 1.5 ? 1 : q < 3.5 ? 2 : q < 7.5 ? 5 : 10) * e; }
+
+// ================= Anzeige zum Zeitpunkt idx =================
+let idx = Math.round(5.6 / DT), laeuft = true;
+function anzeigen() {
+  const d = D[idx];
+  $('zeit').textContent = hhmm(d.h); $('regler').value = idx;
+  const chip = $('chipModus');
+  chip.children[0].className = 'dot puls ' + (d.abtau ? 'blau' : d.wwPhase ? 'warn' : d.epat ? 'err' : 'ok');
+  chip.children[1].textContent = 'Betrieb: ' + d.modus + (d.epat ? ' + E-Patrone' : '') + (d.nacht && d.modus === 'Heizen' ? ' (Nachtabsenkung)' : '');
+
+  // Kennzahlen
+  kpi('kA', 'Außen (S1)', `${f(d.ta)} <small>°C</small>`, 'Außenfühler AF');
+  kpi('kV', 'Vorlauf WP (S2)', `${f(d.vlWp)} <small>°C</small>`, `Rücklauf ${f(d.rlWp)} °C · Soll Heizen ${f(d.vlSoll, 0)} °C`);
+  kpi('kK', 'Kompressor', `${f(d.komp, 0)} <small>%</small>`, d.modus);
+  kpi('kP', 'Leistung', `${f(Math.max(0, d.pth))} <small>kW Wärme</small>`, `Strom ${f(d.pel + d.pE, 2)} kW · COP ${d.cop ? f(d.cop, 1) : '–'}`);
+  kpi('kW', 'Warmwasser (S5)', `${f(d.ww)} <small>°C</small>`, d.wwPhase ? 'wird geladen' : d.zapf ? 'Zapfung läuft' : 'Speicher 190 l');
+  kpi('kPu', 'Puffer (S6/S7)', `${f(d.po)} <small>°C</small>`, `unten ${f(d.pu)} °C · Spreizung ${f(d.po - d.pu)} K`);
+  kpi('kE', 'E-Patrone', d.epat ? `${f(d.pE, 0)} <small>kW</small>` : 'aus', '8 kW, Spitzenlast / Notbetrieb');
+  kpi('kD', 'Anlagendruck (S15)', `${f(d.druck, 2)} <small>bar</small>`, 'Ausdehnungsgefäße 80 l / 35 l');
+  kpi('kT', 'Bis jetzt (sim. Tag)', `${f(d.stromSum, 1)} <small>kWh</small>`, `Wärme ${f(d.waermeSum, 1)} kWh · Tages-COP ${f(d.waermeSum / Math.max(0.1, d.stromSum), 2)}`);
+
+  // Schema
+  const heiz = d.modus === 'Heizen';
+  drehe('luefter', !d.abtau, 0.5 + d.komp / 60); $('schnee').classList.toggle('an', d.abtau);
+  $('tAG').textContent = `Kompressor ${f(d.komp, 0)} % · ${d.modus}`;
+  $('tSteuer').textContent = `${f(d.pel + d.pE, 2)} kW el → ${f(Math.max(0, d.pth), 1)} kW`;
+  $('tVentil').textContent = 'Umschaltventil: ' + (d.wwPhase ? 'Warmwasser' : 'Heizung');
+  $('tWW').textContent = f(d.ww) + ' °C';
+  $('gWo').setAttribute('stop-color', tFarbe(d.ww)); $('gWu').setAttribute('stop-color', tFarbe(d.ww - 8));
+  $('glut').classList.toggle('an', d.epat); $('tEP').textContent = '8 kW · ' + (d.epat ? 'an (' + f(d.pE, 0) + ' kW)' : 'aus');
+  fluss('fWpVL', true, d.vlWp, d.flow, d.abtau); fluss('fWpRL', true, d.rlWp, d.flow, d.abtau);
+  fluss('fPufVL', heiz, d.vlWp, d.flow); fluss('fPufRL', heiz, d.pu, d.flow);
+  fluss('fFbPrimVL', true, d.fbPrimVL, 300 + d.mischer * 8); fluss('fFbPrimRL', true, d.fbPrimRL, 300 + d.mischer * 8);
+  fluss('fFbSekVL', true, d.fbSekVL, 900); fluss('fFbSekRL', true, d.fbSekRL, 900);
+  fluss('fHkVL', true, d.hkVL, d.nacht ? 400 : 700); fluss('fHkRL', true, d.hkRL, d.nacht ? 400 : 700);
+  fluss('fWW', d.zirkAn || d.zapf, d.ww, d.zapf ? 1500 : 300); fluss('fZirk', d.zirkAn, d.zirk, 300);
+  fluss('fKW', d.zapf, 12, 1500); $('fKW').style.stroke = css('--kw');
+  drehe('pZirk', d.zirkAn); drehe('pFbSek', true); drehe('pFbPrim', true); drehe('pHk', true, d.nacht ? 0.6 : 1);
+  $('tMischer').textContent = `Mischer ${f(d.mischer, 0)} %`;
+  $('gPo').setAttribute('stop-color', tFarbe(d.po)); $('gPu').setAttribute('stop-color', tFarbe(d.pu));
+  $('tPo').textContent = f(d.po) + ' °C'; $('tPu').textContent = f(d.pu) + ' °C';
+  d.hkV.forEach((v, i) => { const r = $('gHK' + i); r.setAttribute('fill', tFarbe(d.hkVL)); r.setAttribute('opacity', (0.1 + v / 100 * 0.6).toFixed(2)); });
+  for (const sp of ['spirale1', 'spirale2']) $(sp).setAttribute('stroke', tFarbe(d.fbSekVL));
+  // Schilder an den Messstellen
+  for (const S of SENS) if (S.bx !== null && S.bx !== undefined) badge('b' + S.nr, S.bx, S.by, S.w(d), S.nr + ' ' + S.name, S.farbe !== false, S.einheit || ' °C', S.n ?? 1);
+  // Tabelle
+  const tb = $('sensorTab').tBodies[0];
+  if (!tb.children.length) tb.innerHTML = SENS.map(S => `<tr><td><span class="sid">${S.nr}</span></td><td>${S.name}</td><td>${S.groesse}</td><td class="w" id="tw${S.nr}"></td><td>${S.wozu}</td></tr>`).join('');
+  for (const S of SENS) $('tw' + S.nr).textContent = f(S.w(d), S.n ?? 1) + (S.einheit || ' °C');
+  // Jetzt-Linie in den Diagrammen
+  for (const cfg of DIAG) if (cfg.svg) {
+    const x = cfg.X(d.h), l = cfg.svg.querySelector('.jetzt'); l.setAttribute('x1', x); l.setAttribute('x2', x);
+    cfg.svg.querySelector('.jpkt').innerHTML = cfg.s.map(([, k, c]) => `<circle cx="${x}" cy="${cfg.Y(d[k])}" r="4" fill="${css(c)}" stroke="var(--card)" stroke-width="2"/>`).join('');
+  }
+}
+
+// ================= Ablauf =================
+let letzt = performance.now(), rest = 0;
+function takt(now) {
+  const dt = (now - letzt) / 1000; letzt = now;
+  if (laeuft) {
+    const sekProStunde = +$('tempo').value;
+    rest += dt / sekProStunde / DT;              // Schritte, die vergangen sind
+    if (rest >= 1) { const n = Math.floor(rest); rest -= n; idx = (idx + n) % N; anzeigen(); }
+  }
+  requestAnimationFrame(takt);
+}
+$('play').onclick = () => { laeuft = !laeuft; $('play').textContent = laeuft ? '⏸' : '▶'; };
+$('regler').oninput = e => { idx = +e.target.value; anzeigen(); };
+$('sprung').onchange = e => {
+  const v = e.target.value; if (!v) return;
+  if (v === 'abtau') { let j = (idx + 1) % N; for (let k = 0; k < N && !D[j].abtau; k++) j = (j + 1) % N; idx = j; }
+  else idx = Math.round(+v / DT);
+  e.target.value = ''; anzeigen();
+};
+let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { diagrammeBauen(); anzeigen(); }, 250); });
+diagrammeBauen(); anzeigen(); requestAnimationFrame(takt);
+</script>
+</body>
+</html>
