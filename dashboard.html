@@ -114,6 +114,20 @@
     #schema .wisch { overflow-x: auto; -webkit-overflow-scrolling: touch; }
     #schema svg { min-width: 680px; }
   }
+  /* Ganzseitige Anlage (dashboard.html#anlage, seit 23.12.2026) */
+  .schemakopf { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .schemakopf a { color: var(--kopf-l); font-weight: 400; font-size: 13px; text-decoration: none; border: 1px solid var(--wp-r);
+                  padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.04); white-space: nowrap; }
+  .schemakopf a:hover { background: rgba(255,255,255,.10); }
+  body.voll main { max-width: none; padding: 10px; }
+  body.voll #kpis, body.voll #raeume, body.voll #verlaeufe, body.voll #meldungen, body.voll main > p.hinweis { display: none; }
+  body.voll #mitte { display: block; }
+  body.voll #schema { min-height: calc(100vh - 70px); display: flex; flex-direction: column; }
+  body.voll #schema .wisch { flex: 1; display: flex; align-items: center; justify-content: center; overflow: visible; }
+  body.voll #schema svg { width: 100%; height: auto; max-height: calc(100vh - 150px); min-width: 0; }
+  body.voll #schema .hinweis .handy { display: none; }
+  #querHinweis { display: none; color: var(--kopf-m); font-size: 13px; text-align: center; margin: 4px 0; }
+  @media (orientation: portrait) and (max-width: 760px) { body.voll #querHinweis { display: block; } }
 </style>
 </head>
 <body>
@@ -131,7 +145,8 @@
 
   <section id="mitte">
     <div class="card ton-wp" id="schema">
-      <h2>Anlage (live, Wasserfluss animiert)</h2>
+      <h2 class="schemakopf"><span>Anlage (live, Wasserfluss animiert)</span><a id="vollLink" href="#anlage" title="Anlage ganzseitig anzeigen">⛶ ganzseitig</a></h2>
+      <div id="querHinweis">Tipp: Handy quer halten für die große Ansicht</div>
       <div class="wisch"><svg viewBox="0 0 1000 470" role="img" aria-label="Schema der Heizungsanlage mit aktuellen Temperaturen">
         <!-- Rohre (Grund) -->
         <path class="rohr" d="M200 160 H810"/>
@@ -218,7 +233,7 @@
         <g class="badge" id="bRLOel" transform="translate(470 352)"><rect x="-44" y="-17" width="88" height="34"/><text y="-4">–</text><text class="n" y="10">rlÖl (Austritt)</text></g>
         <g class="badge" id="bFluss" transform="translate(430 122)"><rect x="-50" y="-17" width="100" height="34" style="stroke:var(--line)"/><text y="-4">–</text><text class="n" y="10">Durchfluss</text></g>
       </svg></div>
-      <div class="hinweis">Auf dem Handy seitlich wischen. Punkte im Rohr = Wasserfluss, Tempo nach Durchfluss, Farbe nach Temperatur (blau kühl → rot warm). Kessel-Zweig fließt, wenn das Ventil offen ist (die WP-Pumpe drückt das Wasser durch den Kessel in den Rücklauf vor dem Puffer). Flamme = Brennerlauf erkannt aus dem Anstieg der Kesseltemperatur.</div>
+      <div class="hinweis"><span class="handy">Auf dem Handy seitlich wischen. </span>Punkte im Rohr = Wasserfluss, Tempo nach Durchfluss, Farbe nach Temperatur (blau kühl → rot warm). Kessel-Zweig fließt, wenn das Ventil offen ist (die WP-Pumpe drückt das Wasser durch den Kessel in den Rücklauf vor dem Puffer). Flamme = Brennerlauf erkannt aus dem Anstieg der Kesseltemperatur.</div>
     </div>
 
     <div class="card ton-raum" id="raeume">
@@ -576,6 +591,18 @@ function tl2Glatt(d, abtau) {
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+// Ganzseitige Anlage: Link dashboard.html#anlage (auch als Lesezeichen / Home-Bildschirm nutzbar)
+function vollbildPruefen() {
+  const voll = location.hash === '#anlage';
+  document.body.classList.toggle('voll', voll);
+  const a = $('vollLink');
+  a.textContent = voll ? '✕ zurück zum Dashboard' : '⛶ ganzseitig';
+  a.href = voll ? '#' : '#anlage';
+  a.title = voll ? 'zurück zum Dashboard' : 'Anlage ganzseitig anzeigen';
+  if (voll) window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', vollbildPruefen);
+vollbildPruefen();
 aktualisieren();
 setInterval(aktualisieren, 2 * 60 * 1000);
 let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => daten && anzeigen(), 250); });
