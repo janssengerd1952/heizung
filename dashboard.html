@@ -66,6 +66,8 @@
   .badge rect { fill: var(--card); stroke-width: 2; rx: 6; }
   .badge text { fill: var(--text); font-size: 14px; font-weight: 700; text-anchor: middle; dominant-baseline: central; font-variant-numeric: tabular-nums; }
   .badge .n { fill: var(--muted); font-size: 11px; font-weight: 400; }
+  .badge .tr { fill: var(--muted); font-size: 11px; font-weight: 700; }
+  .badge .tr.up { fill: var(--s2); } .badge .tr.down { fill: var(--s1); }
   #luefter { transform-origin: 115px 205px; animation: drehen 2s linear infinite; }
   #luefter.steht { animation-play-state: paused; }
   @keyframes drehen { to { transform: rotate(360deg); } }
@@ -225,13 +227,13 @@
         <g id="hkGruppe"></g>
 
         <!-- Temperatur-Schilder -->
-        <g class="badge" id="bVLWP" transform="translate(255 122)"><rect x="-44" y="-17" width="88" height="34"/><text y="-4">–</text><text class="n" y="10">vlWP</text></g>
+        <g class="badge" id="bVLWP" transform="translate(255 122)"><rect x="-46" y="-24" width="92" height="48"/><text y="-11">–</text><text class="n" y="3">vlWP</text><text class="tr" y="16"></text></g>
         <g class="badge" id="bSoll" transform="translate(255 205)"><rect x="-44" y="-17" width="88" height="34" style="stroke:var(--soll)"/><text y="-4">–</text><text class="n" y="10">Soll-Vorlauf</text></g>
-        <g class="badge" id="bVLHZ" transform="translate(740 122)"><rect x="-44" y="-17" width="88" height="34"/><text y="-4">–</text><text class="n" y="10">vlHZ</text></g>
-        <g class="badge" id="bRLHZ" transform="translate(740 438)"><rect x="-44" y="-17" width="88" height="34"/><text y="-4">–</text><text class="n" y="10">rlHZ</text></g>
-        <g class="badge" id="bRLWP" transform="translate(120 440)"><rect x="-44" y="-17" width="88" height="34"/><text y="-4">–</text><text class="n" y="10">rlWP</text></g>
-        <g class="badge" id="bVLOel" transform="translate(470 190)"><rect x="-44" y="-17" width="88" height="34"/><text y="-4">–</text><text class="n" y="10">vlÖl (Eintritt)</text></g>
-        <g class="badge" id="bRLOel" transform="translate(470 352)"><rect x="-44" y="-17" width="88" height="34"/><text y="-4">–</text><text class="n" y="10">rlÖl (Austritt)</text></g>
+        <g class="badge" id="bVLHZ" transform="translate(740 122)"><rect x="-46" y="-24" width="92" height="48"/><text y="-11">–</text><text class="n" y="3">vlHZ</text><text class="tr" y="16"></text></g>
+        <g class="badge" id="bRLHZ" transform="translate(740 438)"><rect x="-46" y="-24" width="92" height="48"/><text y="-11">–</text><text class="n" y="3">rlHZ</text><text class="tr" y="16"></text></g>
+        <g class="badge" id="bRLWP" transform="translate(120 440)"><rect x="-46" y="-24" width="92" height="48"/><text y="-11">–</text><text class="n" y="3">rlWP</text><text class="tr" y="16"></text></g>
+        <g class="badge" id="bVLOel" transform="translate(470 190)"><rect x="-46" y="-24" width="92" height="48"/><text y="-11">–</text><text class="n" y="3">vlÖl (Eintritt)</text><text class="tr" y="16"></text></g>
+        <g class="badge" id="bRLOel" transform="translate(470 352)"><rect x="-46" y="-24" width="92" height="48"/><text y="-11">–</text><text class="n" y="3">rlÖl (Austritt)</text><text class="tr" y="16"></text></g>
         <g class="badge" id="bFluss" transform="translate(430 122)"><rect x="-50" y="-17" width="100" height="34" style="stroke:var(--line)"/><text y="-4">–</text><text class="n" y="10">Durchfluss</text></g>
       </svg></div>
       <div class="hinweis"><span class="handy">Auf dem Handy seitlich wischen. </span>Punkte im Rohr = Wasserfluss, Tempo nach Durchfluss, Farbe nach Temperatur (blau kühl → rot warm). Kessel-Zweig fließt, wenn das Ventil offen ist (die WP-Pumpe drückt das Wasser durch den Kessel in den Rücklauf vor dem Puffer). Flamme = Brennerlauf erkannt aus dem Anstieg der Kesseltemperatur.</div>
@@ -309,10 +311,26 @@ function zaehle(el, ziel, n = 1, suffix = '', vorz = false) {
   };
   requestAnimationFrame(schritt);
 }
-function badge(id, wert, n = 1, einheit = ' °C', farbe = true) {
+function badge(id, wert, n = 1, einheit = ' °C', farbe = true, trend) {
   const g = $(id); if (!g) return;
   g.querySelector('text').textContent = ok(wert) ? f(wert, n) + einheit : '–';
   if (farbe) g.querySelector('rect').style.stroke = tFarbe(wert);
+  const tt = g.querySelector('.tr');
+  if (tt) {   // Trendzeile in K/h; Pfeil und Farbe erst ab ±0,5 K/h (Wassertemperaturen schwanken mehr als Räume)
+    const auf = ok(trend) && trend > 0.5, ab = ok(trend) && trend < -0.5;
+    tt.textContent = ok(trend) ? (auf ? '▲ ' : ab ? '▼ ' : '► ') + (trend >= 0 ? '+' : '') + f(trend, 1) + ' K/h' : '';
+    tt.setAttribute('class', 'tr' + (auf ? ' up' : ab ? ' down' : ''));
+  }
+}
+// Trend einer Messreihe in K/h: Ausgleichsgerade über die letzten 20 min (mind. 4 Werte, letzter Wert höchstens 15 min alt)
+function trendKh(arr, feld, min = 20) {
+  if (!arr.length) return NaN;
+  const ende = arr[arr.length - 1].t; if (Date.now() - ende > 15 * 60e3) return NaN;
+  const P = arr.filter(e => e.t >= ende - min * 60e3).map(e => ({ x: (e.t - ende) / 3600e3, y: num(e[feld]) })).filter(q => ok(q.y));
+  if (P.length < 4) return NaN;
+  const mx = P.reduce((a, q) => a + q.x, 0) / P.length, my = P.reduce((a, q) => a + q.y, 0) / P.length;
+  let z = 0, nn = 0; for (const q of P) { z += (q.x - mx) * (q.y - my); nn += (q.x - mx) ** 2; }
+  return nn > 0 ? z / nn : NaN;
 }
 function fluss(id, laeuft, temp, lph) {
   const p = $(id);
@@ -528,14 +546,16 @@ function anzeigen() {
   $('tVentil').textContent = ok(ventil.v) ? f(ventil.v, 0) + ' %' : '–';
   $('flamme').classList.toggle('an', !!laeuftJetzt);
   $('tKessel').textContent = kesselT > -50 ? f(kesselT, 1) + ' °C' : '–';
-  badge('bVLWP', vl.v); badge('bSoll', soll.v, 0, ' °C', false); badge('bVLHZ', vlHZ.v); badge('bRLHZ', rlHZ.v); badge('bRLWP', rl.v);
-  badge('bVLOel', vlOel.v); badge('bRLOel', rlOel.v); badge('bFluss', ok(pc0) ? pc0 : NaN, 0, ' l/h', false);
+  badge('bVLWP', vl.v, 1, ' °C', true, trendKh(A, 'field1')); badge('bSoll', soll.v, 0, ' °C', false);
+  badge('bVLHZ', vlHZ.v, 1, ' °C', true, trendKh(C, 'field4')); badge('bRLHZ', rlHZ.v, 1, ' °C', true, trendKh(C, 'field5'));
+  badge('bRLWP', rl.v, 1, ' °C', true, trendKh(A, 'field2'));
+  badge('bVLOel', vlOel.v, 1, ' °C', true, trendKh(C, 'field6')); badge('bRLOel', rlOel.v, 1, ' °C', true, trendKh(C, 'field7')); badge('bFluss', ok(pc0) ? pc0 : NaN, 0, ' l/h', false);
 
   // Räume
   const raeume = [
     { name: 'Wohnzimmer', ist: 'field1', soll: 'field2', ventil: 'field3', farbe: css('--s1') },
     { name: 'Küche', ist: 'field4', soll: 'field5', ventil: 'field6', farbe: css('--s2') },
-    { name: 'Büro', ist: 'field7', ventil: 'field8', farbe: css('--s3') },
+    { name: 'Büro', ist: 'field7', ventil: 'field8', farbe: css('--s3'), sollStatus: 'bs' },   // Büro-Soll steht im Statustext (bs=)
   ];
   const liste = $('raumListe');
   let ventSum = 0, ventN = 0;
@@ -544,7 +564,8 @@ function anzeigen() {
     if (!el) { el = document.createElement('div'); el.className = 'raum';
       el.innerHTML = `<div class="kopf"><span class="name"></span><span class="ist"></span></div><div class="balken"><i></i></div><div class="zeile"><span class="a"></span><span class="b"></span></div>`;
       liste.appendChild(el); }
-    const ist = letzter(R, r.ist), soll = r.soll ? letzter(R, r.soll) : { v: NaN }, vent = r.ventil ? letzter(R, r.ventil) : { v: NaN };
+    const sSt = r.sollStatus ? letzterStatus(R, r.sollStatus) : null;
+    const ist = letzter(R, r.ist), soll = r.soll ? letzter(R, r.soll) : (sSt && Date.now() - sSt.t < 30 * 60e3 ? { v: sSt.P[r.sollStatus], t: sSt.t } : { v: NaN }), vent = r.ventil ? letzter(R, r.ventil) : { v: NaN };
     // Trend: letzte Stunde
     const vor = R.filter(e => e.t <= ist.t - 55 * 60e3 && ok(num(e[r.ist]))).pop();
     const tr = vor ? ist.v - num(vor[r.ist]) : NaN;
