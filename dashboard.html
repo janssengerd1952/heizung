@@ -553,8 +553,8 @@ function anzeigen() {
 
   // Räume
   const raeume = [
-    { name: 'Wohnzimmer', ist: 'field1', soll: 'field2', ventil: 'field3', farbe: css('--s1') },
-    { name: 'Küche', ist: 'field4', soll: 'field5', ventil: 'field6', farbe: css('--s2') },
+    { name: 'Wohnzimmer', ist: 'field1', soll: 'field2', ventil: 'field3', farbe: css('--s2') },
+    { name: 'Küche', ist: 'field4', soll: 'field5', ventil: 'field6', farbe: css('--s1') },
     { name: 'Büro', ist: 'field7', ventil: 'field8', farbe: css('--s3'), sollStatus: 'bs' },   // Büro-Soll steht im Statustext (bs=)
   ];
   const liste = $('raumListe');
@@ -594,8 +594,8 @@ function anzeigen() {
   ], { baender: abtauBaender, minSpanne: 6, ton: 'wp' });
   heizkurve(box, R, B, A);
   diagramm(box, 'Räume (°C)', [
-    { name: 'Wohnzimmer', d: reihe(R, 'field1'), farbe: css('--s1'), einheit: ' °C' },
-    { name: 'Küche', d: reihe(R, 'field4'), farbe: css('--s2'), einheit: ' °C' },
+    { name: 'Wohnzimmer', d: reihe(R, 'field1'), farbe: css('--s2'), einheit: ' °C' },
+    { name: 'Küche', d: reihe(R, 'field4'), farbe: css('--s1'), einheit: ' °C' },
     { name: 'Büro', d: reihe(R, 'field7'), farbe: css('--s3'), einheit: ' °C' },
   ], { minSpanne: 2, ton: 'raum' });
   const ausReihe = R.map(e => ({ t: e.t, v: statusWerte(e).tak })).filter(p => ok(p.v));
