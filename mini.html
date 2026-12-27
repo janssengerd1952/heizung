@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Heizung">
+<meta name="theme-color" content="#07223f">
+<title>Heizung – Kompakt</title>
+<style>
+  /* Kompaktansicht für ein altes iPhone 7 Plus im Querformat als Wandanzeige (seit 27.12.2026).
+     Feste Bühne 736 × 414 (Safari-Bildpunkte des 7 Plus quer), wird auf jede Fenstergröße skaliert.
+     Farben wie dashboard.html (Nachtmodus, Buderus-Look). Nur Read-Keys. */
+  :root {
+    --bg: #0a0e13; --card: #141b24; --line: #26313f; --text: #e9eef4; --muted: #94a2b3;
+    --s1: #3d95f0; --s2: #ec6a2a; --s3: #12b08f; --ok: #34c06a; --warn: #e3a21a; --err: #ef5350;
+    --wp: #142438; --wp-r: #22405f; --oel: #221a12; --oel-r: #47331f; --raum: #13201b; --raum-r: #23423a;
+    --kopf-a: #07223f; --kopf-b: #0b3a6b;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; color: var(--text); -webkit-user-select: none; user-select: none; }
+  #buehne { position: absolute; left: 0; top: 0; width: 736px; height: 414px; transform-origin: 0 0;
+            background: radial-gradient(600px 300px at 0% -10%, #0f2742 0%, transparent 60%), var(--bg);
+            border: 3px solid transparent; border-radius: 6px; overflow: hidden; }
+  #buehne.alarm { border-color: var(--err); }
+  #buehne.hinweis { border-color: var(--warn); }
+
+  .kopf { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px;
+          background: linear-gradient(100deg, var(--kopf-a), var(--kopf-b)); font-size: 15px; }
+  .kopf .uhr { font-size: 24px; font-weight: 700; letter-spacing: .5px; min-width: 70px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 14px; background: rgba(0,0,0,.28); white-space: nowrap; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.err { background: var(--err); }
+  .kopf .rechts { margin-left: auto; color: #a9bcd0; font-size: 12px; text-align: right; line-height: 1.25; }
+  .kopf a { color: #8cc8ff; text-decoration: none; }
+
+  .reihe { display: flex; gap: 6px; padding: 6px 8px 0; }
+  .kachel { flex: 1; border-radius: 8px; padding: 5px 9px; background: var(--card); border: 1px solid var(--line); min-width: 0; }
+  .kachel.wp { background: var(--wp); border-color: var(--wp-r); }
+  .kachel.oel { background: var(--oel); border-color: var(--oel-r); }
+  .kachel.raum { background: var(--raum); border-color: var(--raum-r); }
+  .l { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .v { font-size: 27px; font-weight: 700; line-height: 1.1; white-space: nowrap; }
+  .v small { font-size: 14px; font-weight: 400; color: var(--muted); }
+  .s { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .raum .name { font-size: 15px; font-weight: 700; }
+  .raum .v { font-size: 34px; }
+  .raum .tr { font-size: 13px; font-weight: 700; margin-left: 4px; }
+  .up { color: var(--s2); } .down { color: var(--s1); }
+  .balken { height: 5px; border-radius: 3px; background: var(--line); margin: 3px 0 2px; overflow: hidden; }
+  .balken i { display: block; height: 100%; border-radius: 3px; width: 0; transition: width .8s; }
+
+  .unten { display: flex; gap: 6px; padding: 6px 8px 0; height: 186px; }
+  .diag { flex: 1.9; position: relative; padding: 4px 6px 2px; }
+  .diag svg { display: block; width: 100%; height: 158px; }
+  .meld { flex: 1; overflow: hidden; }
+  .meld .zeile { font-size: 13px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meld .zeile b { color: var(--muted); font-weight: 400; margin-right: 4px; }
+  .meld .zeile.warn { color: var(--warn); }
+  #warnung { display: none; position: absolute; left: 8px; right: 8px; bottom: 6px; padding: 5px 10px; border-radius: 6px;
+             background: rgba(239,83,80,.18); border: 1px solid var(--err); font-size: 14px; font-weight: 700; }
+  #warnung.gelb { background: rgba(227,162,26,.16); border-color: var(--warn); }
+
+  /* Nachtanzeige: fast schwarz, nur Uhrzeit und Wohnzimmer gedimmt; Antippen zeigt 2 min die volle Anzeige */
+  #nacht { display: none; position: absolute; inset: 0; background: #000; color: #4a5562; text-align: center; padding-top: 140px; }
+  #nacht .nu { font-size: 64px; font-weight: 300; }
+  #nacht .nw { font-size: 20px; margin-top: 6px; }
+  #nacht .nh { font-size: 12px; margin-top: 70px; color: #2a323b; }
+  body.nachtmodus #nacht { display: block; }
+  body.nachtmodus #buehne.alarm #nacht { color: var(--err); }
+</style>
+</head>
+<body>
+<div id="buehne">
+  <div class="kopf">
+    <span class="uhr" id="uhr">--:--</span>
+    <span class="chip"><span class="dot" id="dWP"></span><span id="tWP">Wärmepumpe …</span></span>
+    <span class="chip"><span class="dot" id="dOel"></span><span id="tOel">Öl …</span></span>
+    <span class="rechts"><span id="stand">lade …</span><br><a href="dashboard.html">Dashboard ›</a></span>
+  </div>
+
+  <div class="reihe">
+    <div class="kachel wp"><div class="l" id="lAus">Außen</div><div class="v" id="vAus">–</div><div class="s" id="sAus"></div></div>
+    <div class="kachel wp"><div class="l">Vorlauf WP</div><div class="v" id="vVL">–</div><div class="s" id="sVL"></div></div>
+    <div class="kachel oel"><div class="l">Kessel</div><div class="v" id="vKes">–</div><div class="s" id="sKes"></div></div>
+    <div class="kachel wp"><div class="l">COP heute</div><div class="v" id="vCOP">–</div><div class="s" id="sCOP"></div></div>
+  </div>
+
+  <div class="reihe" id="raeume"></div>
+
+  <div class="unten">
+    <div class="kachel raum diag"><div class="l">Räume, letzte 12 h (°C)</div><svg id="svg" viewBox="0 0 440 158" preserveAspectRatio="none"></svg></div>
+    <div class="kachel meld"><div class="l">Meldungen</div><div id="meld"></div></div>
+  </div>
+  <div id="warnung"></div>
+
+  <div id="nacht"><div class="nu" id="nUhr">--:--</div><div class="nw" id="nWZ"></div><div class="nh">antippen für 2 min Anzeige</div></div>
+</div>
+
+<script>
+// ---------- Einstellungen ----------
+const K = {
+  wp:   { id: 3193846, key: 'N5ZLD81CUO9U7UWG' },  // f1 vlWP, f2 rlWP, f3 PC0 l/h, f4 Kompressor %, f7 TL2
+  st:   { id: 3215958, key: 'RD5QB548LXB42P4S' },  // f1 Soll-Vorlauf, f2 Strom kWh, f3 Wärme kWh, f5 hp_status, f6 Ventil %, Status OEL_*
+  kes:  { id: 422528,  key: 'PCDEH5IIXV1BGMGO' },  // f6 vlÖl, f7 rlÖl
+  raum: { id: 3612645, key: 'JTR97GFWY0Q0AAVP' },  // f1–f3 WZ, f4–f6 Küche, f7 Büro Ist, f8 Büro Ventil, Status bs= / tak=
+};
+const NTFY = 'https://ntfy.sh/GerdsPush/json?poll=1&since=12h';
+const NACHT_AB = 22 * 60 + 30, NACHT_BIS = 6 * 60 + 30;   // Nachtanzeige 22:30–06:30
+const WACH_MS = 2 * 60e3;                                   // Antippen in der Nacht: 2 min volle Anzeige
+const DURCHFLUSS_WARN_LH = 329;                             // wie im Sketch
+const LADEN_MS = 2 * 60e3, LADEN_NACHT_MS = 10 * 60e3;
+
+const $ = id => document.getElementById(id);
+const num = v => v == null || v === '' || v === 'nan' ? NaN : parseFloat(v);
+const ok = Number.isFinite;
+const f = (v, n = 1) => ok(v) ? v.toLocaleString('de-DE', { minimumFractionDigits: n, maximumFractionDigits: n }) : '–';
+const p2 = n => String(n).padStart(2, '0');
+const uhr = t => { const d = new Date(t); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const HP = { 0: 'Heizen', 5: 'Aus', 10: 'Abtauen', 20: 'Abtauen' };
+
+// Bühne auf das Fenster skalieren (Hoch- oder Querformat, jede Größe)
+function skalieren() {
+  const s = Math.min(innerWidth / 736, innerHeight / 414);
+  const b = $('buehne');
+  b.style.transform = `scale(${s})`;
+  b.style.left = Math.max(0, (innerWidth - 736 * s) / 2) + 'px';
+  b.style.top = Math.max(0, (innerHeight - 414 * s) / 2) + 'px';
+}
+addEventListener('resize', skalieren); addEventListener('orientationchange', () => setTimeout(skalieren, 300)); skalieren();
+
+async function lesen(ch, stunden, extra = '') {
+  const start = new Date(Date.now() - stunden * 3600e3).toISOString().slice(0, 19).replace('T', ' ');
+  const r = await fetch(`https://api.thingspeak.com/channels/${ch.id}/feeds.json?api_key=${ch.key}&start=${encodeURIComponent(start)}&results=8000${extra}`, { cache: 'no-store' });
+  if (!r.ok) throw new Error('Kanal ' + ch.id + ': HTTP ' + r.status);
+  const j = await r.json();
+  return (j.feeds || []).map(e => Object.assign({}, e, { t: Date.parse(e.created_at) }));
+}
+const letzter = (arr, feld) => { for (let i = arr.length - 1; i >= 0; i--) { const v = num(arr[i][feld]); if (ok(v)) return { v, t: arr[i].t }; } return { v: NaN, t: 0 }; };
+function statusWerte(e) { const P = {}; if (e && e.status && e.status.indexOf('HK') === 0) for (const kv of e.status.split(';').slice(1)) { const a = kv.split('='); P[a[0]] = parseFloat(a[1]); } return P; }
+const letzterStatus = (R, feld) => { for (let i = R.length - 1; i >= 0; i--) { const P = statusWerte(R[i]); if (ok(P[feld])) return { P, t: R[i].t }; } return null; };
+
+// Brennerlauf aus dem Anstieg der Kesseltemperatur (wie dashboard.html, vereinfacht: läuft er gerade?)
+function brennerLaeuft(C) {
+  const P = C.map(e => ({ t: e.t, k: Math.max(ok(num(e.field6)) ? num(e.field6) : -99, ok(num(e.field7)) ? num(e.field7) : -99) })).filter(p => p.k > -50);
+  if (P.length < 3) return false;
+  const a = P[P.length - 3], b = P[P.length - 1];
+  if (Date.now() - b.t > 8 * 60e3) return false;
+  return (b.k - a.k) / ((b.t - a.t) / 60e3) * 2 >= 0.6 && b.k > 25;
+}
+
+const RAEUME = [
+  { name: 'Wohnzimmer', ist: 'field1', soll: 'field2', ventil: 'field3', farbe: '--s2' },
+  { name: 'Küche',      ist: 'field4', soll: 'field5', ventil: 'field6', farbe: '--s1' },
+  { name: 'Büro',       ist: 'field7', ventil: 'field8', sollStatus: 'bs', farbe: '--s3' },
+];
+const farbe = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+$('raeume').innerHTML = RAEUME.map((r, i) =>
+  `<div class="kachel raum"><div><span class="name" style="color:var(${r.farbe})">● </span><span class="name">${r.name}</span></div>` +
+  `<div class="v"><span id="ri${i}">–</span><small> °C</small><span class="tr" id="rt${i}"></span></div>` +
+  `<div class="balken"><i id="rb${i}" style="background:var(${r.farbe})"></i></div><div class="s" id="rs${i}"></div></div>`).join('');
+
+let wzJetzt = NaN, alarmText = '';
+async function laden() {
+  try {
+    const [A, B, C, R] = await Promise.all([lesen(K.wp, 1), lesen(K.st, 26, '&status=true'), lesen(K.kes, 1), lesen(K.raum, 13, '&status=true')]);
+    anzeigen(A, B, C, R);
+  } catch (e) {
+    $('stand').textContent = 'Fehler beim Laden';
+    $('buehne').className = 'alarm'; warnung('Keine Verbindung zu ThingSpeak – ' + e.message, false);
+  }
+  meldungen();
+}
+
+function anzeigen(A, B, C, R) {
+  const vl = letzter(A, 'field1'), komp = letzter(A, 'field4'), tl2 = letzter(A, 'field7');
+  const pc0 = A.length ? num(A[A.length - 1].field3) : NaN;
+  const soll = letzter(B, 'field1'), hp = letzter(B, 'field5'), ventil = letzter(B, 'field6');
+  const stE = B.slice().reverse().find(e => e.status); const oelSt = stE ? stE.status : '';
+  const vlO = letzter(C, 'field6'), rlO = letzter(C, 'field7');
+  const kessel = Math.max(ok(vlO.v) ? vlO.v : -99, ok(rlO.v) ? rlO.v : -99);
+  const hpS = ok(hp.v) ? hp.v : -1, abtau = hpS === 10 || hpS === 20, heizt = hpS === 0 && komp.v > 0;
+  const brenner = brennerLaeuft(C);
+
+  // Kopf
+  const stand = Math.max(vl.t, soll.t), alter = (Date.now() - stand) / 60e3;
+  $('stand').textContent = 'Stand ' + uhr(stand) + (alter > 15 ? ' – veraltet!' : '');
+  $('dWP').className = 'dot ' + (alter > 15 ? 'err' : abtau ? 'warn' : heizt ? 'ok' : '');
+  $('tWP').textContent = 'WP ' + (HP[hpS] || '?') + (heizt ? ' ' + f(komp.v, 0) + ' %' : '');
+  const oelEin = oelSt.indexOf('OEL_EIN') === 0;
+  $('dOel').className = 'dot ' + (brenner ? 'err' : oelEin || oelSt === 'OEL_AUS_KESSEL' ? 'warn' : 'ok');
+  $('tOel').textContent = brenner ? 'Brenner läuft' : oelEin ? 'Öl EIN' : oelSt === 'OEL_AUS_KESSEL' ? 'Kesselwärme' : 'Öl AUS';
+
+  // Kacheln
+  const ausS = letzterStatus(R, 'tak'), ausFrisch = ausS && Date.now() - ausS.t < 30 * 60e3;
+  const aussen = ausFrisch ? ausS.P.tak : tl2.v;
+  $('vAus').innerHTML = f(aussen, 1) + '<small> °C</small>';
+  $('sAus').textContent = ausFrisch ? (ausS.P.sonne ? '☀ sonnenkorrigiert' : 'Außenfühler') : 'TL2 (Lufteintritt)';
+  $('vVL').innerHTML = f(vl.v, 1) + '<small> °C</small>';
+  $('sVL').textContent = 'Soll ' + f(soll.v, 0) + ' °C' + (ok(vl.v - soll.v) ? ' · ' + (vl.v - soll.v >= 0 ? '+' : '') + f(vl.v - soll.v, 1) + ' K' : '');
+  $('vKes').innerHTML = (kessel > -50 ? f(kessel, 0) : '–') + '<small> °C</small>';
+  $('sKes').textContent = 'Ventil ' + f(ventil.v, 0) + ' %' + (brenner ? ' · 🔥' : '');
+  const m0 = new Date(); m0.setHours(0, 0, 0, 0);
+  const vorMitternacht = feld => { let v = NaN; for (const e of B) { if (e.t >= m0) break; const x = num(e[feld]); if (ok(x)) v = x; } return v; };
+  const dS = letzter(B, 'field2').v - vorMitternacht('field2'), dW = letzter(B, 'field3').v - vorMitternacht('field3');
+  $('vCOP').innerHTML = dS > 0.2 ? f(dW / dS, 2) : '–';
+  $('sCOP').textContent = ok(dS) ? 'Strom ' + f(dS, 1) + ' kWh' : '';
+
+  // Räume
+  RAEUME.forEach((r, i) => {
+    const ist = letzter(R, r.ist);
+    const sSt = r.sollStatus ? letzterStatus(R, r.sollStatus) : null;
+    const sl = r.soll ? letzter(R, r.soll).v : (sSt && Date.now() - sSt.t < 30 * 60e3 ? sSt.P[r.sollStatus] : NaN);
+    const ve = letzter(R, r.ventil).v;
+    const vor = R.filter(e => e.t <= ist.t - 55 * 60e3 && ok(num(e[r.ist]))).pop();
+    const tr = vor ? ist.v - num(vor[r.ist]) : NaN;
+    $('ri' + i).textContent = f(ist.v, 1);
+    $('rt' + i).innerHTML = ok(tr) ? `<span class="${tr > 0.05 ? 'up' : tr < -0.05 ? 'down' : ''}">${tr > 0.05 ? '▲' : tr < -0.05 ? '▼' : '►'} ${tr >= 0 ? '+' : ''}${f(tr, 1)}</span>` : '';
+    $('rb' + i).style.width = ok(ve) ? ve + '%' : '0';
+    $('rs' + i).textContent = (ok(sl) ? 'Soll ' + f(sl, 1) : 'Soll –') + (ok(ve) ? ' · Ventil ' + f(ve, 0) + ' %' : '');
+    if (i === 0) wzJetzt = ist.v;
+  });
+  diagramm(R);
+
+  // Warnungen: veraltete Daten (rot), Durchfluss niedrig bei laufendem Kompressor (gelb)
+  if (alter > 15) { $('buehne').className = 'alarm'; warnung('Seit ' + Math.round(alter) + ' min keine neuen Daten von der Steuerung', false); }
+  else if (alarmText) { $('buehne').className = 'alarm'; warnung(alarmText, false); }
+  else if (komp.v > 0 && !abtau && ok(pc0) && pc0 < DURCHFLUSS_WARN_LH) { $('buehne').className = 'hinweis'; warnung('Durchfluss niedrig: ' + f(pc0, 0) + ' l/h', true); }
+  else { $('buehne').className = ''; warnung('', false); }
+  nachtText();
+}
+
+function warnung(text, gelb) {
+  const w = $('warnung');
+  w.style.display = text ? 'block' : 'none';
+  w.className = gelb ? 'gelb' : '';
+  w.textContent = text ? '⚠ ' + text : '';
+}
+
+// Kleines Liniendiagramm der Räume (12 h), Farben wie in den Raumkacheln
+function diagramm(R) {
+  const t1 = Date.now(), t0 = t1 - 12 * 3600e3, W = 440, H = 158, L = 26, U = 14;
+  const reihen = RAEUME.map(r => ({ farbe: farbe(r.farbe), d: R.filter(e => e.t >= t0).map(e => ({ t: e.t, v: num(e[r.ist]) })).filter(p => ok(p.v) && p.v > 5 && p.v < 35) }));
+  const alle = [].concat(...reihen.map(r => r.d.map(p => p.v)));
+  if (!alle.length) { $('svg').innerHTML = ''; return; }
+  let lo = Math.floor(Math.min(...alle)), hi = Math.ceil(Math.max(...alle));
+  if (hi - lo < 2) { lo -= 1; hi = lo + 3; }
+  if ((hi - lo) % 2 && hi - lo > 4) hi++;
+  const X = t => L + (t - t0) / (t1 - t0) * (W - L - 2), Y = v => 8 + (hi - v) / (hi - lo) * (H - U - 11);
+  let g = '';
+  const st = hi - lo > 4 ? 2 : 1; for (let v = lo; v <= hi; v += st) g += `<line x1="${L}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="#26313f" stroke-width="1" vector-effect="non-scaling-stroke"/><text x="${L - 4}" y="${Y(v) + 4}" fill="#94a2b3" font-size="11" text-anchor="end">${v}</text>`;
+  for (let h = 0; h <= 12; h += 3) { const t = t1 - h * 3600e3; g += `<text x="${X(t)}" y="${H - 1}" fill="#94a2b3" font-size="10" text-anchor="${h === 0 ? 'end' : 'middle'}">${h === 0 ? 'jetzt' : '−' + h + ' h'}</text>`; }
+  for (const r of reihen) if (r.d.length > 1) g += `<polyline fill="none" stroke="${r.farbe}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${r.d.map(p => X(p.t).toFixed(1) + ',' + Y(p.v).toFixed(1)).join(' ')}"/>`;
+  $('svg').innerHTML = g;
+}
+
+// Letzte Meldungen (ntfy); Warnungen der letzten 2 h färben den Rand rot
+async function meldungen() {
+  try {
+    const t = await (await fetch(NTFY, { cache: 'no-store' })).text();
+    const M = t.trim().split('\n').map(l => { try { return JSON.parse(l); } catch (e) { return null; } })
+               .filter(m => m && m.event === 'message').sort((a, b) => b.time - a.time);
+    const istWarn = m => (m.tags || []).some(x => x === 'warning' || x === 'rotating_light') || /verriegel|niedrig|stör|notbetrieb|ohne brenner/i.test(m.title || '');
+    const w = M.find(m => istWarn(m) && Date.now() - m.time * 1000 < 2 * 3600e3);
+    const neu = w ? 'Meldung ' + uhr(w.time * 1000) + ': ' + w.title : '';
+    if (neu !== alarmText) { alarmText = neu; if (alarmText) { $('buehne').className = 'alarm'; warnung(alarmText, false); } }
+    $('meld').innerHTML = M.length ? M.slice(0, 6).map(m => `<div class="zeile${istWarn(m) ? ' warn' : ''}"><b>${uhr(m.time * 1000)}</b>${esc(m.title || '(ohne Titel)')}</div>`).join('')
+                                   : '<div class="zeile"><b>–</b>keine in den letzten 12 h</div>';
+  } catch (e) { $('meld').innerHTML = '<div class="zeile">nicht abrufbar</div>'; }
+}
+
+// ---------- Uhr, Nachtanzeige, Antippen ----------
+let wachBis = 0;
+const istNacht = () => { const d = new Date(), m = d.getHours() * 60 + d.getMinutes(); return NACHT_AB > NACHT_BIS ? (m >= NACHT_AB || m < NACHT_BIS) : (m >= NACHT_AB && m < NACHT_BIS); };
+function nachtText() { $('nWZ').textContent = ok(wzJetzt) ? 'Wohnzimmer ' + f(wzJetzt, 1) + ' °C' : ''; }
+function takt() {
+  const jetzt = uhr(Date.now());
+  $('uhr').textContent = jetzt; $('nUhr').textContent = jetzt;
+  document.body.classList.toggle('nachtmodus', istNacht() && Date.now() > wachBis);
+}
+document.addEventListener('click', e => {
+  if (document.body.classList.contains('nachtmodus')) { e.preventDefault(); wachBis = Date.now() + WACH_MS; takt(); laden(); }
+}, true);
+setInterval(takt, 5000); takt();
+
+// Laden: tagsüber alle 2 min, nachts alle 10 min; einmal täglich um 04:30 komplett neu laden (gegen Speicherprobleme bei Dauerbetrieb)
+let zuletzt = 0;
+setInterval(() => {
+  const n = istNacht() && Date.now() > wachBis;
+  if (Date.now() - zuletzt >= (n ? LADEN_NACHT_MS : LADEN_MS)) { zuletzt = Date.now(); laden(); }
+  const d = new Date(); if (d.getHours() === 4 && d.getMinutes() === 30 && performance.now() > 3600e3) location.reload();
+}, 20e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { zuletzt = Date.now(); laden(); } });
+zuletzt = Date.now(); laden();
+</script>
+</body>
+</html>
