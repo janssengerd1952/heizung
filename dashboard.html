@@ -136,6 +136,21 @@
   body.voll #schema .hinweis .handy { display: none; }
   #querHinweis { display: none; color: var(--kopf-m); font-size: 13px; text-align: center; margin: 4px 0; }
   @media (orientation: portrait) and (max-width: 760px) { body.voll #querHinweis { display: block; } }
+  /* Wandanzeige Anlage (dashboard.html#wand, seit 27.12.2026): wie mini.html fürs iPhone 7 Plus quer, nur das Schema, Rückkehr zu Mini */
+  #wandLeiste { display: none; }
+  body.wand { overflow: hidden; background: #0a0e13; }
+  body.wand header, body.wand #kpis, body.wand #raeume, body.wand #verlaeufe, body.wand #meldungen, body.wand main > p.hinweis,
+  body.wand .schemakopf, body.wand #querHinweis, body.wand #schema .hinweis { display: none !important; }
+  body.wand main { max-width: none; padding: 0; margin: 0; }
+  body.wand #mitte { display: block; margin: 0; }
+  body.wand #schema { height: 100vh; margin: 0; padding: 40px 4px 2px; border-radius: 0; border: 0; display: flex; flex-direction: column; }
+  body.wand #schema .wisch { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  body.wand #schema svg { width: 100%; height: 100%; max-height: none; min-width: 0; }
+  body.wand #wandLeiste { display: flex; align-items: center; gap: 10px; position: fixed; left: 0; right: 0; top: 0; height: 38px; padding: 0 10px; z-index: 9;
+                         background: linear-gradient(100deg, var(--kopf-a), var(--kopf-b)); color: var(--kopf-t); font-size: 15px; }
+  #wandLeiste a { color: var(--kopf-t); text-decoration: none; font-weight: 700; padding: 4px 12px; border-radius: 14px; background: rgba(0,0,0,.28); }
+  #wandLeiste .uhr { font-size: 22px; font-weight: 700; }
+  #wandLeiste .stand { margin-left: auto; color: var(--kopf-m); font-size: 12px; }
 </style>
 </head>
 <body>
@@ -145,10 +160,11 @@
   <span class="chip" id="chipOel"><span class="dot"></span><span>Ölheizung …</span></span>
   <span id="stand">lade …</span>
   <a href="index.html">→ Verlauf</a>
-  <a href="mini.html">→ Kompakt</a>
+  <a href="mini.html">→ Mini</a>
   <a href="kosten.html">→ Heizkosten</a>
 </header>
 
+<div id="wandLeiste"><a href="mini.html">‹ Mini</a><span class="uhr" id="wandUhr"></span><span>Anlage live</span><span class="stand" id="wandStand"></span></div>
 <main>
   <section id="kpis"></section>
 
@@ -771,6 +787,9 @@ function heizkoerperAktualisieren(R, laeuft, vlHZ, rlHZ) {
 
 // Ganzseitige Anlage: Link dashboard.html#anlage (auch als Lesezeichen / Home-Bildschirm nutzbar)
 function vollbildPruefen() {
+  const wand = location.hash === '#wand';
+  document.body.classList.toggle('wand', wand);
+  if (wand) window.scrollTo(0, 0);
   const voll = location.hash === '#anlage';
   document.body.classList.toggle('voll', voll);
   const a = $('vollLink');
@@ -780,6 +799,15 @@ function vollbildPruefen() {
   if (voll) window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', vollbildPruefen);
+// Wandanzeige: Uhr und Stand; ab 22:30 (Nachtanzeige von mini.html) zurück zu Mini
+const wandTakt = () => {
+  if (!document.body.classList.contains('wand')) return;
+  const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+  $('wandUhr').textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  $('wandStand').textContent = $('stand').textContent;
+  if (m === 22 * 60 + 30) location.href = 'mini.html';
+};
+setInterval(wandTakt, 5000); setTimeout(wandTakt, 300);
 vollbildPruefen();
 aktualisieren();
 setInterval(aktualisieren, 2 * 60 * 1000);
