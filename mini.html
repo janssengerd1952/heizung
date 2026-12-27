@@ -80,7 +80,7 @@
     <span class="uhr" id="uhr">--:--</span>
     <span class="chip"><span class="dot" id="dWP"></span><span id="tWP">Wärmepumpe …</span></span>
     <span class="chip"><span class="dot" id="dOel"></span><span id="tOel">Öl …</span></span>
-    <a class="chip" href="dashboard.html#wand" style="color:#e9eef4;text-decoration:none;font-weight:700">Anlage ›</a>
+    <a class="chip" href="dashboard.html#wand" onclick="anlageAuf(); return false;" style="color:#e9eef4;text-decoration:none;font-weight:700">Anlage ›</a>
     <span class="rechts"><span id="stand">lade …</span><br><a href="dashboard.html">Dashboard ›</a></span>
   </div>
 
@@ -298,6 +298,18 @@ setInterval(() => {
 }, 20e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { zuletzt = Date.now(); laden(); } });
 zuletzt = Date.now(); laden();
+
+// Anlage (dashboard.html#wand) seit 27.12.2026 eingebettet statt Seitenwechsel: sonst blendet iOS in der Home-Bildschirm-App oben die Browserleiste ein
+function anlageAuf() {
+  if (document.getElementById('anlageRahmen')) return;
+  const r = document.createElement('div'); r.id = 'anlageRahmen';
+  r.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:99;background:#0f1722';
+  const f = document.createElement('iframe'); f.src = 'dashboard.html#wand';
+  f.style.cssText = 'width:100%;height:100%;border:0;display:block';
+  r.appendChild(f); document.body.appendChild(r);
+}
+function anlageZu() { const r = document.getElementById('anlageRahmen'); if (r) r.remove(); zuletzt = Date.now(); laden(); }
+window.addEventListener('message', e => { if (e.data === 'mini') anlageZu(); });
 </script>
 </body>
 </html>

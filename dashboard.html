@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <title>Heizung – Dashboard</title>
 <style>
   /* Nachtmodus, angelehnt an den Buderus-Look (Anthrazit/Titanium-Schwarz, Buderus-Blau, kühles Hellblau als Akzent).
@@ -163,7 +165,7 @@
   <a href="kosten.html">→ Heizkosten</a>
 </header>
 
-<div id="wandLeiste"><a href="mini.html">‹ Mini</a><span class="uhr" id="wandUhr"></span><span>Anlage live</span><span class="stand" id="wandStand"></span></div>
+<div id="wandLeiste"><a href="mini.html" onclick="return zuMini();">‹ Mini</a><span class="uhr" id="wandUhr"></span><span>Anlage live</span><span class="stand" id="wandStand"></span></div>
 <main>
   <section id="kpis"></section>
 
@@ -814,8 +816,10 @@ const wandTakt = () => {
   const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
   $('wandUhr').textContent = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   $('wandStand').textContent = $('stand').textContent;
-  if (m === 22 * 60 + 30) location.href = 'mini.html';
+  if (m === 22 * 60 + 30) zuMini() && (location.href = 'mini.html');
 };
+// in mini.html eingebettet (iframe): Mini schließt die Einblendung; sonst normaler Link
+function zuMini() { if (window.parent !== window) { window.parent.postMessage('mini', '*'); return false; } return true; }
 setInterval(wandTakt, 5000); setTimeout(wandTakt, 300);
 vollbildPruefen();
 aktualisieren();
