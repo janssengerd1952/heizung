@@ -68,8 +68,7 @@
   .badge .n { fill: var(--muted); font-size: 11px; font-weight: 400; }
   .badge .tr { fill: var(--muted); font-size: 11px; font-weight: 700; }
   .badge .tr.up { fill: var(--s2); } .badge .tr.down { fill: var(--s1); }
-  #luefter { transform-origin: 115px 205px; animation: drehen 2s linear infinite; }
-  #luefter.steht { animation-play-state: paused; }
+  /* Lüfter und Schneeflocke drehen per JavaScript (drehSchritt), seit 27.12.2026: CSS-Drehung von SVG-Gruppen lief im alten Safari (iOS 15) nicht */
   @keyframes drehen { to { transform: rotate(360deg); } }
   #flamme { opacity: 0; transition: opacity .6s; }
   #flamme.an { opacity: 1; }
@@ -77,7 +76,7 @@
   #flamme path:nth-child(2) { animation-duration: .27s; }
   @keyframes flackern { from { transform: scaleY(.85) skewX(-3deg); } to { transform: scaleY(1.1) skewX(3deg); } }
   #schnee { opacity: 0; transition: opacity .6s; }
-  #schnee.an { opacity: 1; animation: drehen 6s linear infinite; transform-origin: 175px 145px; }
+  #schnee.an { opacity: 1; }
   /* Räume */
   .raum { border-top: 1px solid var(--line); padding: 10px 0 8px; }
   .raum:first-of-type { border-top: 0; padding-top: 2px; }
@@ -545,7 +544,7 @@ function anzeigen() {
 
   // Schema
   $('luefter').classList.toggle('steht', !(komp.v > 0) || abtau);
-  $('luefter').style.animationDuration = komp.v > 0 ? (2.4 - komp.v / 100 * 1.9).toFixed(2) + 's' : '2s';
+  $('luefter').dataset.dur = komp.v > 0 ? (2.4 - komp.v / 100 * 1.9).toFixed(2) : '2';   // Sekunden pro Umdrehung
   $('schnee').classList.toggle('an', abtau);
   $('tWPstatus').textContent = HP[hpS] || '–';
   $('tWPkomp').textContent = komp.v > 0 ? `Kompressor ${f(komp.v, 0)} %` : 'Kompressor aus';
@@ -799,6 +798,16 @@ function vollbildPruefen() {
   if (voll) window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', vollbildPruefen);
+// Lüfter (115/205) und Schneeflocke (175/145) per SVG-Attribut drehen – läuft in allen Browsern, auch Safari auf iOS 15
+let drehT = 0, drehL = 0, drehS = 0;
+function drehSchritt(t) {
+  const dt = drehT ? Math.min(0.1, (t - drehT) / 1000) : 0; drehT = t;
+  const l = $('luefter'), s = $('schnee');
+  if (l && !l.classList.contains('steht')) { drehL = (drehL + 360 * dt / (parseFloat(l.dataset.dur) || 2)) % 360; l.setAttribute('transform', 'rotate(' + drehL.toFixed(1) + ' 115 205)'); }
+  if (s && s.classList.contains('an')) { drehS = (drehS + 60 * dt) % 360; s.setAttribute('transform', 'rotate(' + drehS.toFixed(1) + ' 175 145)'); }
+  requestAnimationFrame(drehSchritt);
+}
+requestAnimationFrame(drehSchritt);
 // Wandanzeige: Uhr und Stand; ab 22:30 (Nachtanzeige von mini.html) zurück zu Mini
 const wandTakt = () => {
   if (!document.body.classList.contains('wand')) return;
