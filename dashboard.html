@@ -209,8 +209,10 @@
         <path id="fUeb" class="fluss steht" d="M290 160 V400"/>
         <path id="fKes" class="fluss steht" d="M690 160 V215 M690 325 V400"/>
 
-        <!-- Wärmepumpe -->
-        <rect class="geraet" x="30" y="110" width="170" height="230" rx="12"/>
+        <!-- Wärmepumpe (antippbar: Raumsoll = Parallelverschiebung der Heizkurve, seit 28.12.2026) -->
+        <g class="hk-klick" onclick="wpDialog()">
+        <rect class="geraet" id="wpKasten" x="30" y="110" width="170" height="230" rx="12"/>
+        <rect class="hk-feld" x="30" y="110" width="170" height="230" rx="12" fill="transparent" stroke="transparent"/>
         <circle cx="115" cy="205" r="52" fill="none" stroke="var(--line)" stroke-width="2"/>
         <g id="luefter" class="steht">
           <path d="M115 205 C 105 175, 120 160, 128 158 C 130 175, 124 192, 115 205 Z" fill="var(--muted)"/>
@@ -221,9 +223,12 @@
         <g id="schnee" stroke="var(--s1)" stroke-width="3" stroke-linecap="round">
           <path d="M175 128 V162 M160 136 L190 154 M160 154 L190 136"/>
         </g>
-        <text class="txt b" x="115" y="282" text-anchor="middle">Wärmepumpe</text>
-        <text class="txt m" x="115" y="302" text-anchor="middle" id="tWPstatus">–</text>
-        <text class="txt m" x="115" y="322" text-anchor="middle" id="tWPkomp">–</text>
+        <text class="txt b" x="115" y="274" text-anchor="middle">Wärmepumpe</text>
+        <text class="txt m" x="115" y="292" text-anchor="middle" id="tWPstatus">–</text>
+        <text class="txt m" x="115" y="309" text-anchor="middle" id="tWPkomp">–</text>
+        <rect id="wpRaumFeld" x="42" y="316" width="146" height="20" rx="10" fill="none" stroke="var(--line)"/>
+        <text class="txt m" x="115" y="331" text-anchor="middle" id="tWPraum" style="font-size:12px">Raumsoll – ±</text>
+        </g>
 
         <!-- Außentemperatur -->
         <g transform="translate(40 40)">
@@ -575,6 +580,14 @@ function anzeigen() {
   $('luefter').dataset.dur = komp.v > 0 ? (2.4 - komp.v / 100 * 1.9).toFixed(2) : '2';   // Sekunden pro Umdrehung
   $('schnee').classList.toggle('an', abtau);
   $('tWPstatus').textContent = HP[hpS] || '–';
+  { const hs = letzterStatus(R, 'raum'); wpAkt = { raum: hs ? hs.P.raum : NaN, P: hs ? hs.P : null, soll: soll.v, aussen };
+    if (wpAuftrag && (Date.now() - wpAuftrag.t > 15 * 60e3 || (ok(wpAkt.raum) && Math.abs(wpAkt.raum - wpAuftrag.soll) < 0.05))) wpAuftrag = null;
+    // Farbe: grün = 23,0 °C (Automatik), orange = darüber, blau = darunter (Wunsch des Nutzers 28.12.2026)
+    const dr = ok(wpAkt.raum) ? wpAkt.raum - 23 : NaN, farbe = !ok(dr) ? '' : dr > 0.05 ? css('--s2') : dr < -0.05 ? css('--s1') : css('--s3');
+    $('tWPraum').textContent = wpAuftrag ? 'Raumsoll → ' + f(wpAuftrag.soll, 1) + ' °C …' : !ok(dr) ? 'Raumsoll –  ±' : Math.abs(dr) <= 0.05 ? 'Automatik 23,0 °C  ±' : f(wpAkt.raum, 1) + ' °C (' + (dr > 0 ? '+' : '−') + f(Math.abs(dr), 1) + ' K)  ±';
+    $('wpKasten').style.stroke = farbe; $('wpKasten').style.strokeWidth = farbe ? '3' : '';
+    $('wpRaumFeld').setAttribute('stroke', farbe || 'var(--line)'); $('wpRaumFeld').setAttribute('fill', farbe ? farbe + '33' : 'none');
+    $('tWPraum').style.fill = farbe; $('tWPraum').style.fontWeight = farbe ? '700' : ''; }
   $('tWPkomp').textContent = komp.v > 0 ? `Kompressor ${f(komp.v, 0)} %` : 'Kompressor aus';
   $('tAussen').textContent = ok(aussen) ? f(aussen, 1) + ' °C' + (ausFrisch && ausS.P.sonne ? ' ☀' : '') : '–';
   $('tAussenQ').textContent = ausFrisch ? (ausS.P.sonne ? 'außen (sonnenkorr.)' : 'außen') : 'außen (TL2)';
@@ -864,14 +877,15 @@ async function auftragSenden(raum, soll, geheim) {
   const r = await fetch(TB_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'api_key=' + TB_KEY + '&command_string=' + encodeURIComponent(msg + ';' + sig) });
   if (!r.ok) throw new Error('HTTP ' + r.status);
 }
-function sollDialog(i) {
-  const h = HK[i], a = h.akt || {}, d = $('sollDlg');
+function sollDialog(i, opt) {
+  const h = opt ? { name: opt.titel, code: opt.code } : HK[i], a = opt ? { soll: opt.soll } : (h.akt || {}), d = $('sollDlg');
+  const smin = opt ? opt.min : 16, smax = opt ? opt.max : 26;
   // Seit 28.12.2026 (Wunsch des Nutzers): nach einmaliger Passworteingabe bleibt das Gerät dauerhaft freigeschaltet ('dash_frei')
   const frei0 = localStorage.getItem('dash_frei');
   if (frei0) { geheimEntsperrt = frei0; entsperrtBis = Infinity; }
   let neu = ok(a.soll) ? a.soll : 21;
   const meld = (t, fehler) => { const m = d.querySelector('.meld'); m.textContent = t || ''; m.style.color = fehler ? 'var(--s2)' : ''; };
-  const zeig = () => { d.querySelector('.wert').textContent = f(neu, 1) + ' °C'; d.querySelector('.diff').textContent = ok(a.soll) && neu !== a.soll ? '(' + (neu > a.soll ? '+' : '') + f(neu - a.soll, 1) + ' K)' : ''; };
+  const zeig = () => { d.querySelector('.wert').textContent = f(neu, 1) + ' °C'; d.querySelector('.diff').textContent = opt ? opt.diff(neu) : ok(a.soll) && neu !== a.soll ? '(' + (neu > a.soll ? '+' : '') + f(neu - a.soll, 1) + ' K)' : ''; };
   const eingerichtet = () => !!localStorage.getItem('dash_geheim');
   const ansicht = () => {
     const e = eingerichtet(), frei = geheimEntsperrt && Date.now() < entsperrtBis;
@@ -882,9 +896,9 @@ function sollDialog(i) {
     d.querySelector('.reset').style.display = e ? '' : 'none';
   };
   d.querySelector('h3').textContent = h.name;
-  d.querySelector('.ist').textContent = 'Ist ' + (ok(a.ist) ? f(a.ist, 1) + ' °C' : '–') + (ok(a.soll) ? ' · Soll ' + f(a.soll, 1) + ' °C' : '') + (ok(a.ventil) ? ' · Ventil ' + f(a.ventil, 0) + ' %' : '');
-  d.querySelector('.minus').onclick = () => { neu = Math.max(16, neu - 0.5); zeig(); };
-  d.querySelector('.plus').onclick = () => { neu = Math.min(26, neu + 0.5); zeig(); };
+  d.querySelector('.ist').textContent = opt ? opt.ist : 'Ist ' + (ok(a.ist) ? f(a.ist, 1) + ' °C' : '–') + (ok(a.soll) ? ' · Soll ' + f(a.soll, 1) + ' °C' : '') + (ok(a.ventil) ? ' · Ventil ' + f(a.ventil, 0) + ' %' : '');
+  d.querySelector('.minus').onclick = () => { neu = Math.max(smin, neu - 0.5); zeig(); };
+  d.querySelector('.plus').onclick = () => { neu = Math.min(smax, neu + 0.5); zeig(); };
   d.querySelector('.nein').onclick = () => d.classList.remove('auf');
   d.querySelector('.reset').onclick = () => { if (confirm('Geräteschlüssel auf diesem Gerät löschen?')) { localStorage.removeItem('dash_geheim'); localStorage.removeItem('dash_frei'); geheimEntsperrt = null; entsperrtBis = 0; meld(''); ansicht(); } };
   d.querySelector('.ja').onclick = async () => {
@@ -906,14 +920,30 @@ function sollDialog(i) {
       if (ok(a.soll) && Math.abs(neu - a.soll) < 0.05) return meld('Soll ist schon ' + f(neu, 1) + ' °C', true);
       meld('Sende …');
       await auftragSenden(h.code, neu, geheimEntsperrt);
-      auftragOffen[i] = { soll: neu, t: Date.now() };
-      $('tHKs' + i).textContent = 'Soll → ' + f(neu, 1) + ' °C …';
-      meld('Gesendet. Das Thermostat stellt in etwa 1 min um, die Anzeige folgt nach 2–3 min.');
+      if (opt) { opt.gesendet(neu); meld(opt.gesendetText); }
+      else { auftragOffen[i] = { soll: neu, t: Date.now() }; $('tHKs' + i).textContent = 'Soll → ' + f(neu, 1) + ' °C …';
+      meld('Gesendet. Das Thermostat stellt in etwa 1 min um, die Anzeige folgt nach 2–3 min.'); }
       setTimeout(() => d.classList.remove('auf'), 2500);
     } catch (e) { meld('Senden fehlgeschlagen (' + e.message + ')', true); }
   };
-  d.querySelector('.hw').textContent = ({ 'Wohnzimmer': 'Gilt bis zum nächsten Zeitplanpunkt der Morgenrampe (09:00 bzw. 21:30).', 'Küche': 'Gilt bis zum nächsten Zeitplanpunkt (05:00, 06:00 oder 17:00).', 'Büro': 'Gilt bis zum nächsten Zeitplanpunkt des Thermostats.' })[h.name];
+  d.querySelector('.hw').textContent = opt ? opt.hw : ({ 'Wohnzimmer': 'Gilt bis zum nächsten Zeitplanpunkt der Morgenrampe (09:00 bzw. 21:30).', 'Küche': 'Gilt bis zum nächsten Zeitplanpunkt (05:00, 06:00 oder 17:00).', 'Büro': 'Gilt bis zum nächsten Zeitplanpunkt des Thermostats.' })[h.name];
   meld(''); zeig(); ansicht(); d.classList.add('auf');
+}
+
+// Raumsoll der WP (Parallelverschiebung der Heizkurve) einstellen (seit 28.12.2026), gleicher Weg wie die Thermostate
+let wpAkt = {}, wpAuftrag = null;
+function wpDialog() {
+  const a = wpAkt, P = a.P;
+  const vor = r => ok(a.soll) && ok(a.raum) ? a.soll + (r - a.raum) * 2 : NaN;   // 1 K Raumsoll ≈ 2 K Vorlauf
+  sollDialog(-1, {
+    titel: 'Wärmepumpe · Raumsoll',
+    ist: 'Raumsoll ' + (ok(a.raum) ? f(a.raum, 1) + ' °C' : '–') + ' · Soll-Vorlauf ' + (ok(a.soll) ? f(a.soll, 0) + ' °C' : '–') + ' · außen ' + (ok(a.aussen) ? f(a.aussen, 1) + ' °C' : '–'),
+    soll: a.raum, min: 19, max: 25, code: 'wp',
+    diff: n => ok(a.raum) && n !== a.raum ? (n > a.raum ? '+' : '') + f(n - a.raum, 1) + ' K · Vorlauf ≈ ' + f(vor(n), 0) + ' °C' : '',
+    hw: 'Verschiebt die Heizkurve parallel (1 K Raumsoll ≈ 2 K Vorlauf). 23,0 °C = Automatik aktiv; jeder andere Wert bleibt, bis du ihn änderst. Push mit Folgen wie bei Handeinstellung.',
+    gesendet: n => { wpAuftrag = { soll: n, t: Date.now() }; $('tWPraum').textContent = 'Raumsoll → ' + f(n, 1) + ' °C …'; },
+    gesendetText: 'Gesendet. Die WP stellt in etwa 1 min um, die Anzeige folgt nach 10–12 min.'
+  });
 }
 
 // Ganzseitige Anlage: Link dashboard.html#anlage (auch als Lesezeichen / Home-Bildschirm nutzbar)
