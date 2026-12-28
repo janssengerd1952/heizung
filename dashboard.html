@@ -229,6 +229,12 @@
         <rect id="wpRaumFeld" x="42" y="316" width="146" height="20" rx="10" fill="none" stroke="var(--line)"/>
         <text class="txt m" x="115" y="331" text-anchor="middle" id="tWPraum" style="font-size:12px">Raumsoll – ±</text>
         </g>
+        <!-- Knopf „Auto“: Raumsoll mit einem Druck auf 23,0 °C (Automatik), Wunsch des Nutzers 28.12.2026 -->
+        <g id="wpAutoKnopf" class="hk-klick" onclick="wpAuto(event)">
+          <rect x="34" y="114" width="64" height="30" fill="transparent"/>
+          <rect id="wpAutoRand" x="40" y="118" width="52" height="22" rx="11" fill="none" stroke="var(--s3)" stroke-width="2"/>
+          <text id="wpAutoTxt" class="txt b" x="66" y="134" text-anchor="middle" style="font-size:12px;fill:var(--s3)">Auto</text>
+        </g>
 
         <!-- Außentemperatur -->
         <g transform="translate(40 40)">
@@ -587,7 +593,9 @@ function anzeigen() {
     $('tWPraum').textContent = wpAuftrag ? 'Raumsoll → ' + f(wpAuftrag.soll, 1) + ' °C …' : !ok(dr) ? 'Raumsoll –  ±' : Math.abs(dr) <= 0.05 ? 'Automatik 23,0 °C  ±' : f(wpAkt.raum, 1) + ' °C (' + (dr > 0 ? '+' : '−') + f(Math.abs(dr), 1) + ' K)  ±';
     $('wpKasten').style.stroke = farbe; $('wpKasten').style.strokeWidth = farbe ? '3' : '';
     $('wpRaumFeld').setAttribute('stroke', farbe || 'var(--line)'); $('wpRaumFeld').setAttribute('fill', farbe ? farbe + '33' : 'none');
-    $('tWPraum').style.fill = farbe; $('tWPraum').style.fontWeight = farbe ? '700' : ''; }
+    $('tWPraum').style.fill = farbe;
+    const istAuto = ok(dr) && Math.abs(dr) <= 0.05 && !wpAuftrag;
+    $('wpAutoRand').setAttribute('fill', istAuto ? css('--s3') + '33' : 'none'); $('wpAutoTxt').textContent = istAuto ? '✓ Auto' : wpAuftrag && Math.abs(wpAuftrag.soll - 23) < 0.05 ? 'Auto …' : 'Auto'; $('tWPraum').style.fontWeight = farbe ? '700' : ''; }
   $('tWPkomp').textContent = komp.v > 0 ? `Kompressor ${f(komp.v, 0)} %` : 'Kompressor aus';
   $('tAussen').textContent = ok(aussen) ? f(aussen, 1) + ' °C' + (ausFrisch && ausS.P.sonne ? ' ☀' : '') : '–';
   $('tAussenQ').textContent = ausFrisch ? (ausS.P.sonne ? 'außen (sonnenkorr.)' : 'außen') : 'außen (TL2)';
@@ -883,7 +891,7 @@ function sollDialog(i, opt) {
   // Seit 28.12.2026 (Wunsch des Nutzers): nach einmaliger Passworteingabe bleibt das Gerät dauerhaft freigeschaltet ('dash_frei')
   const frei0 = localStorage.getItem('dash_frei');
   if (frei0) { geheimEntsperrt = frei0; entsperrtBis = Infinity; }
-  let neu = ok(a.soll) ? a.soll : 21;
+  let neu = opt && ok(opt.start) ? opt.start : ok(a.soll) ? a.soll : 21;
   const meld = (t, fehler) => { const m = d.querySelector('.meld'); m.textContent = t || ''; m.style.color = fehler ? 'var(--s2)' : ''; };
   const zeig = () => { d.querySelector('.wert').textContent = f(neu, 1) + ' °C'; d.querySelector('.diff').textContent = opt ? opt.diff(neu) : ok(a.soll) && neu !== a.soll ? '(' + (neu > a.soll ? '+' : '') + f(neu - a.soll, 1) + ' K)' : ''; };
   const eingerichtet = () => !!localStorage.getItem('dash_geheim');
@@ -932,13 +940,28 @@ function sollDialog(i, opt) {
 
 // Raumsoll der WP (Parallelverschiebung der Heizkurve) einstellen (seit 28.12.2026), gleicher Weg wie die Thermostate
 let wpAkt = {}, wpAuftrag = null;
-function wpDialog() {
+// Knopf „Auto“: ein Druck stellt das Raumsoll auf 23,0 °C (Automatik). Ist das Gerät noch nicht freigeschaltet,
+// öffnet sich stattdessen das Einstellfenster mit 23,0 °C vorgewählt.
+async function wpAuto(ev) {
+  if (ev) ev.stopPropagation();
+  const t = $('wpAutoTxt');
+  if (ok(wpAkt.raum) && Math.abs(wpAkt.raum - 23) <= 0.05 && !wpAuftrag) { t.textContent = '✓ Auto'; return; }
+  const g = localStorage.getItem('dash_frei');
+  if (!g) return wpDialog(23);
+  t.textContent = 'sende …';
+  try {
+    await auftragSenden('wp', 23, g);
+    wpAuftrag = { soll: 23, t: Date.now() };
+    $('tWPraum').textContent = 'Raumsoll → 23,0 °C …'; t.textContent = 'Auto …';
+  } catch (e) { t.textContent = 'Fehler'; setTimeout(() => t.textContent = 'Auto', 4000); }
+}
+function wpDialog(start) {
   const a = wpAkt, P = a.P;
   const vor = r => ok(a.soll) && ok(a.raum) ? a.soll + (r - a.raum) * 2 : NaN;   // 1 K Raumsoll ≈ 2 K Vorlauf
   sollDialog(-1, {
     titel: 'Wärmepumpe · Raumsoll',
     ist: 'Raumsoll ' + (ok(a.raum) ? f(a.raum, 1) + ' °C' : '–') + ' · Soll-Vorlauf ' + (ok(a.soll) ? f(a.soll, 0) + ' °C' : '–') + ' · außen ' + (ok(a.aussen) ? f(a.aussen, 1) + ' °C' : '–'),
-    soll: a.raum, min: 19, max: 25, code: 'wp',
+    soll: a.raum, start, min: 19, max: 25, code: 'wp',
     diff: n => ok(a.raum) && n !== a.raum ? (n > a.raum ? '+' : '') + f(n - a.raum, 1) + ' K · Vorlauf ≈ ' + f(vor(n), 0) + ' °C' : '',
     hw: 'Verschiebt die Heizkurve parallel (1 K Raumsoll ≈ 2 K Vorlauf). 23,0 °C = Automatik aktiv; jeder andere Wert bleibt, bis du ihn änderst. Push mit Folgen wie bei Handeinstellung.',
     gesendet: n => { wpAuftrag = { soll: n, t: Date.now() }; $('tWPraum').textContent = 'Raumsoll → ' + f(n, 1) + ' °C …'; },
