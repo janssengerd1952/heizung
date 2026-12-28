@@ -830,6 +830,8 @@ function heizkoerperAktualisieren(R, laeuft, vlHZ, rlHZ) {
   });
 }
 // Soll der Thermostate einstellen (seit 28.12.2026)
+// Nach der ersten Passworteingabe bleibt das Gerät freigeschaltet (Schlüssel dann unverschlüsselt im Browser dieses Geräts,
+// 'dash_frei'); „Geräteschlüssel auf diesem Gerät löschen“ hebt das auf.
 // Weg: Auftrag in die ThingSpeak-TalkBack-Warteschlange → ESP32 holt ihn jede Minute ab, prüft die Prüfsumme (HMAC) und
 // stellt das Thermostat lokal am Gateway. Der Geräteschlüssel steht NICHT in dieser Datei: Er wird einmal je Gerät
 // eingegeben und nur auf diesem Gerät gespeichert, verschlüsselt mit dem Passwort des Nutzers (PBKDF2 + AES-GCM).
@@ -864,6 +866,9 @@ async function auftragSenden(raum, soll, geheim) {
 }
 function sollDialog(i) {
   const h = HK[i], a = h.akt || {}, d = $('sollDlg');
+  // Seit 28.12.2026 (Wunsch des Nutzers): nach einmaliger Passworteingabe bleibt das Gerät dauerhaft freigeschaltet ('dash_frei')
+  const frei0 = localStorage.getItem('dash_frei');
+  if (frei0) { geheimEntsperrt = frei0; entsperrtBis = Infinity; }
   let neu = ok(a.soll) ? a.soll : 21;
   const meld = (t, fehler) => { const m = d.querySelector('.meld'); m.textContent = t || ''; m.style.color = fehler ? 'var(--s2)' : ''; };
   const zeig = () => { d.querySelector('.wert').textContent = f(neu, 1) + ' °C'; d.querySelector('.diff').textContent = ok(a.soll) && neu !== a.soll ? '(' + (neu > a.soll ? '+' : '') + f(neu - a.soll, 1) + ' K)' : ''; };
@@ -881,7 +886,7 @@ function sollDialog(i) {
   d.querySelector('.minus').onclick = () => { neu = Math.max(16, neu - 0.5); zeig(); };
   d.querySelector('.plus').onclick = () => { neu = Math.min(26, neu + 0.5); zeig(); };
   d.querySelector('.nein').onclick = () => d.classList.remove('auf');
-  d.querySelector('.reset').onclick = () => { if (confirm('Geräteschlüssel auf diesem Gerät löschen?')) { localStorage.removeItem('dash_geheim'); geheimEntsperrt = null; meld(''); ansicht(); } };
+  d.querySelector('.reset').onclick = () => { if (confirm('Geräteschlüssel auf diesem Gerät löschen?')) { localStorage.removeItem('dash_geheim'); localStorage.removeItem('dash_frei'); geheimEntsperrt = null; entsperrtBis = 0; meld(''); ansicht(); } };
   d.querySelector('.ja').onclick = async () => {
     const pwF = d.querySelector('.pw');
     try {
@@ -889,14 +894,14 @@ function sollDialog(i) {
         const g = d.querySelector('.gs').value.toUpperCase().replace(/[^A-Z0-9]/g, ''), p1 = d.querySelector('.p1').value, p2 = d.querySelector('.p2').value;
         if (g.length !== 24) return meld('Geräteschlüssel: 24 Zeichen (Bindestriche egal)', true);
         if (p1.length < 4 || p1 !== p2) return meld('Passwort fehlt oder Wiederholung stimmt nicht', true);
-        await geheimSpeichern(g, p1); geheimEntsperrt = g; entsperrtBis = Date.now() + 10 * 60e3;
+        await geheimSpeichern(g, p1); geheimEntsperrt = g; entsperrtBis = Infinity; localStorage.setItem('dash_frei', g);
         d.querySelectorAll('.einr input').forEach(x => x.value = '');
         meld('Eingerichtet. Jetzt Soll wählen und übernehmen.'); ansicht(); return;
       }
       if (!(geheimEntsperrt && Date.now() < entsperrtBis)) {
         if (!pwF.value) { pwF.focus(); return meld('Passwort eingeben', true); }
         try { geheimEntsperrt = await geheimHolen(pwF.value); } catch (e) { pwF.value = ''; return meld('Passwort falsch', true); }
-        entsperrtBis = Date.now() + 10 * 60e3; pwF.value = '';
+        entsperrtBis = Infinity; localStorage.setItem('dash_frei', geheimEntsperrt); pwF.value = '';
       }
       if (ok(a.soll) && Math.abs(neu - a.soll) < 0.05) return meld('Soll ist schon ' + f(neu, 1) + ' °C', true);
       meld('Sende …');
