@@ -92,6 +92,29 @@
   .hk-glut { transition: opacity 1.2s, fill 1.2s; }
   .hk-glut.an { animation: glut 3s ease-in-out infinite; }
   @keyframes glut { 50% { filter: brightness(1.25); } }
+  .hk-feld { fill: transparent; stroke: transparent; }
+  .hk-klick { cursor: pointer; }
+  .hk-klick:hover .hk-feld { fill: rgba(255,255,255,.04); stroke: var(--line); }
+  .hk-knopf rect { fill: var(--card); stroke: var(--s1); stroke-width: 2; }
+  .hk-knopf text { fill: var(--s1); font-size: 24px; font-weight: 700; }
+  #sollDlg { display: none; position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.55); align-items: center; justify-content: center; }
+  #sollDlg.auf { display: flex; }
+  #sollDlg .box { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 22px; width: 300px; color: var(--text); box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  #sollDlg h3 { margin: 0 0 4px; font-size: 20px; }
+  #sollDlg .ist { color: var(--muted); font-size: 14px; margin-bottom: 14px; }
+  #sollDlg .reihe { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  #sollDlg .reihe button { width: 64px; height: 64px; border-radius: 50%; font-size: 30px; font-weight: 700; border: 2px solid var(--s1); background: transparent; color: var(--s1); }
+  #sollDlg .reihe .plus { border-color: var(--s2); color: var(--s2); }
+  #sollDlg .wert { white-space: nowrap; font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
+  #sollDlg .diff { color: var(--muted); font-size: 13px; text-align: center; min-height: 16px; }
+  #sollDlg .hw { color: var(--muted); font-size: 12px; margin: 10px 0 6px; }
+  #sollDlg input { width: 100%; box-sizing: border-box; margin: 4px 0; padding: 10px; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg, #0f1722); color: var(--text); }
+  #sollDlg .einr p { font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
+  #sollDlg .meld { font-size: 13px; min-height: 18px; margin: 2px 0 10px; color: var(--muted); }
+  #sollDlg .reset { display: block; margin-top: 10px; font-size: 11px; color: var(--muted); text-align: center; }
+  #sollDlg .knoepfe { display: flex; gap: 10px; }
+  #sollDlg .knoepfe button { flex: 1; padding: 10px; border-radius: 10px; font-size: 15px; font-weight: 700; border: 1px solid var(--line); background: transparent; color: var(--text); }
+  #sollDlg .knoepfe .ja { background: var(--s1); border-color: var(--s1); color: #fff; }
   .hk-txt { paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
   .tr-up { color: var(--s2); } .tr-down { color: var(--s1); }
   /* Verläufe */
@@ -165,6 +188,7 @@
   <a href="kosten.html">→ Heizkosten</a>
 </header>
 
+<div id="sollDlg"><div class="box"><h3></h3><div class="ist"></div><div class="einr"><p>Einmal auf diesem Gerät einrichten: Geräteschlüssel (aus Dashboard_Geraeteschluessel.txt) und ein eigenes Passwort.</p><input class="gs" placeholder="Geräteschlüssel XXXX-XXXX-…" autocomplete="off" autocapitalize="characters"><input class="p1" type="password" placeholder="Passwort" autocomplete="new-password"><input class="p2" type="password" placeholder="Passwort wiederholen" autocomplete="new-password"></div><div class="haupt"><div class="reihe"><button class="minus">−</button><div><div class="wert"></div><div class="diff"></div></div><button class="plus">+</button></div><div class="hw"></div><div class="pwzeile"><input class="pw" type="password" inputmode="numeric" placeholder="Passwort" autocomplete="current-password"></div></div><div class="meld"></div><div class="knoepfe"><button class="nein">Abbrechen</button><button class="ja">Übernehmen</button></div><a class="reset" href="#" onclick="return false">Geräteschlüssel auf diesem Gerät löschen</a></div></div>
 <div id="wandLeiste"><a href="mini.html" onclick="return zuMini();">‹ Mini</a><span class="uhr" id="wandUhr"></span><span>Anlage live</span><span class="stand" id="wandStand"></span></div>
 <main>
   <section id="kpis"></section>
@@ -173,17 +197,17 @@
     <div class="card ton-wp" id="schema">
       <h2 class="schemakopf"><span>Anlage (live, Wasserfluss animiert)</span><a id="vollLink" href="#anlage" title="Anlage ganzseitig anzeigen">⛶ ganzseitig</a></h2>
       <div id="querHinweis">Tipp: Handy quer halten für die große Ansicht</div>
-      <div class="wisch"><svg viewBox="0 0 1000 470" role="img" aria-label="Schema der Heizungsanlage mit aktuellen Temperaturen">
+      <div class="wisch"><svg viewBox="0 0 1150 470" role="img" aria-label="Schema der Heizungsanlage mit aktuellen Temperaturen">
         <!-- Rohre (Grund) -->
         <path class="rohr" d="M200 160 H810"/>
         <path class="rohr" d="M810 400 H120 V340"/>
         <path class="rohr" d="M290 160 V400"/>
-        <path class="rohr" d="M560 160 V215 M560 325 V400"/>
+        <path class="rohr" d="M690 160 V215 M690 325 V400"/>
         <!-- Fluss (animiert, in Fließrichtung gezeichnet) -->
         <path id="fVL" class="fluss" d="M200 160 H810"/>
         <path id="fRL" class="fluss" d="M810 400 H120 V340"/>
         <path id="fUeb" class="fluss steht" d="M290 160 V400"/>
-        <path id="fKes" class="fluss steht" d="M560 160 V215 M560 325 V400"/>
+        <path id="fKes" class="fluss steht" d="M690 160 V215 M690 325 V400"/>
 
         <!-- Wärmepumpe -->
         <rect class="geraet" x="30" y="110" width="170" height="230" rx="12"/>
@@ -219,7 +243,8 @@
         <path d="M345 148 L365 160 L345 172 Z M367 146 V174" class="geraet"/>
         <text class="txt m" x="356" y="194" text-anchor="middle" style="font-size:11px">Rückschlag</text>
 
-        <!-- Ölkessel -->
+        <!-- Ölkessel (seit 28.12.2026 näher am Haus: um 130 nach rechts verschoben) -->
+        <g transform="translate(130 0)">
         <rect class="geraet" x="500" y="215" width="120" height="110" rx="8"/>
         <text class="txt b" x="560" y="240" text-anchor="middle">Ölkessel</text>
         <text class="txt b" x="560" y="268" text-anchor="middle" id="tKessel" style="font-size:20px">–</text>
@@ -232,15 +257,16 @@
         <path id="ventilStrich" d="M560 351 V373" stroke="var(--text)" stroke-width="3" stroke-linecap="round" style="transform-origin:560px 362px; transition: transform 1s"/>
         <text class="txt m" x="582" y="358">Ventil</text>
         <text class="txt b" x="582" y="376" id="tVentil">–</text>
+        </g>
 
         <!-- Puffer -->
         <rect class="geraet" x="190" y="368" width="50" height="66" rx="14"/>
         <text class="txt m" x="215" y="452" text-anchor="middle" style="font-size:12px">Puffer 60 l</text>
 
         <!-- Haus -->
-        <path class="geraet" d="M800 128 L885 62 L970 128"/>
-        <rect class="geraet" x="810" y="128" width="150" height="312" rx="4"/>
-        <text class="txt b" x="885" y="112" text-anchor="middle" style="font-size:13px">Haus</text>
+        <path class="geraet" d="M790 128 L965 58 L1140 128"/>
+        <rect class="geraet" x="800" y="128" width="330" height="312" rx="4"/>
+        <text class="txt b" x="965" y="112" text-anchor="middle" style="font-size:14px">Haus</text>
         <!-- Heizkörper Büro, Wohnzimmer, Küche (seit 23.12.2026): Vorlauf-Strang rechts, Rücklauf-Strang links -->
         <g id="hkGruppe"></g>
 
@@ -250,8 +276,8 @@
         <g class="badge" id="bVLHZ" transform="translate(740 122)"><rect x="-46" y="-24" width="92" height="48"/><text y="-11">–</text><text class="n" y="3">vlHZ</text><text class="tr" y="16"></text></g>
         <g class="badge" id="bRLHZ" transform="translate(740 438)"><rect x="-46" y="-24" width="92" height="48"/><text y="-11">–</text><text class="n" y="3">rlHZ</text><text class="tr" y="16"></text></g>
         <g class="badge" id="bRLWP" transform="translate(120 440)"><rect x="-46" y="-24" width="92" height="48"/><text y="-11">–</text><text class="n" y="3">rlWP</text><text class="tr" y="16"></text></g>
-        <g class="badge" id="bVLOel" transform="translate(470 190)"><rect x="-46" y="-24" width="92" height="48"/><text y="-11">–</text><text class="n" y="3">vlÖl (Eintritt)</text><text class="tr" y="16"></text></g>
-        <g class="badge" id="bRLOel" transform="translate(470 352)"><rect x="-46" y="-24" width="92" height="48"/><text y="-11">–</text><text class="n" y="3">rlÖl (Austritt)</text><text class="tr" y="16"></text></g>
+        <g class="badge" id="bVLOel" transform="translate(578 190)"><rect x="-46" y="-24" width="92" height="48"/><text y="-11">–</text><text class="n" y="3">vlÖl (Eintritt)</text><text class="tr" y="16"></text></g>
+        <g class="badge" id="bRLOel" transform="translate(578 352)"><rect x="-46" y="-24" width="92" height="48"/><text y="-11">–</text><text class="n" y="3">rlÖl (Austritt)</text><text class="tr" y="16"></text></g>
         <g class="badge" id="bFluss" transform="translate(430 122)"><rect x="-50" y="-17" width="100" height="34" style="stroke:var(--line)"/><text y="-4">–</text><text class="n" y="10">Durchfluss</text></g>
       </svg></div>
       <div class="hinweis"><span class="handy">Auf dem Handy seitlich wischen. </span>Punkte im Rohr = Wasserfluss, Tempo nach Durchfluss, Farbe nach Temperatur (blau kühl → rot warm). Kessel-Zweig fließt, wenn das Ventil offen ist (die WP-Pumpe drückt das Wasser durch den Kessel in den Rücklauf vor dem Puffer). Flamme = Brennerlauf erkannt aus dem Anstieg der Kesseltemperatur.</div>
@@ -741,29 +767,40 @@ function tl2Glatt(d, abtau) {
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // Heizkörper im Haus zeichnen (einmalig)
-const HK = [ { name: 'Büro', ist: 'field7', ventil: 'field8' }, { name: 'WZ', ist: 'field1', soll: 'field2', ventil: 'field3' }, { name: 'Küche', ist: 'field4', soll: 'field5', ventil: 'field6' } ];
+const HK = [ { name: 'Büro', code: 'bu', ist: 'field7', ventil: 'field8' }, { name: 'Wohnzimmer', code: 'wz', ist: 'field1', soll: 'field2', ventil: 'field3' }, { name: 'Küche', code: 'ku', ist: 'field4', soll: 'field5', ventil: 'field6' } ];
 (function heizkoerperZeichnen() {
-  let g = '<path class="rohr" style="stroke-width:6" d="M810 160 H944 V420 H904"/><path class="rohr" style="stroke-width:6" d="M826 206 V400 H810 M846 420 H826 V400"/>';
-  const fl = '<path id="fHaus" class="fluss" d="M810 160 H944 V420 H904"/><path id="fHausR" class="fluss" d="M826 206 V400 H810"/><path id="fWeitere" class="fluss" style="stroke-width:3" d="M846 420 H826 V400"/>';
+  // Vorlauf-Strang x=818, Rücklauf-Strang x=834 (beide links), Heizkörper daneben, rechts davon Info und +/- Knopf
+  const yL = 168 + 2 * 82 + 26;
+  let g = '<path class="rohr" style="stroke-width:6" d="M810 160 H818 V' + (yL - 18) + '"/><path class="rohr" style="stroke-width:6" d="M834 ' + 194 + ' V400 H810"/>';
+  const fl = '<path id="fHaus" class="fluss" d="M810 160 H818 V' + (yL - 18) + '"/><path id="fHausR" class="fluss" d="M834 194 V400 H810"/><path id="fWeitere" class="fluss" style="stroke-width:3" d="M852 420 H834 V400"/>';
   let rohre = '', koerper = '';
+  const farbe = ['--s3', '--s2', '--s1'];
   HK.forEach((h, i) => {
-    const y = 190 + i * 80;                      // Oberkante Heizkörper
-    rohre += `<path class="rohr" style="stroke-width:5" d="M944 ${y + 8} H924 M846 ${y + 26} H826"/>`;
-    rohre += `<path id="fHK${i}" class="fluss" style="stroke-width:3" d="M944 ${y + 8} H924 M846 ${y + 26} H826"/>`;
-    let rippen = ''; for (let k = 0; k < 7; k++) rippen += `M${853 + k * 11} ${y + 4} V${y + 30} `;
-    koerper += `<rect x="846" y="${y}" width="78" height="34" rx="4" class="geraet"/>
-      <rect id="gHK${i}" class="hk-glut" x="848" y="${y + 2}" width="74" height="30" rx="3" opacity="0" fill="#ec6a2a"/>
-      <path d="${rippen}" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round" opacity=".8"/>
-      <text class="txt b hk-txt" x="885" y="${y - 6}" text-anchor="middle" style="font-size:12px" id="tHKn${i}">${h.name}</text>
-      <text class="txt b hk-txt" x="885" y="${y + 48}" text-anchor="middle" style="font-size:11px; font-weight:400" id="tHKv${i}">–</text>`;
+    const y = 168 + i * 82;                      // Oberkante Heizkörper
+    rohre += '<path class="rohr" style="stroke-width:5" d="M818 ' + (y + 8) + ' H852 M834 ' + (y + 26) + ' H852"/>';
+    rohre += '<path id="fHK' + i + '" class="fluss" style="stroke-width:3" d="M818 ' + (y + 8) + ' H852 M852 ' + (y + 26) + ' H834"/>';
+    let rippen = ''; for (let k = 0; k < 6; k++) rippen += 'M' + (858 + k * 11) + ' ' + (y + 4) + ' V' + (y + 30) + ' ';
+    koerper += '<g class="hk-klick" data-i="' + i + '" onclick="sollDialog(' + i + ')">' +
+      '<rect x="844" y="' + (y - 16) + '" width="282" height="70" rx="8" class="hk-feld"/>' +
+      '<rect x="852" y="' + y + '" width="68" height="34" rx="4" class="geraet"/>' +
+      '<rect id="gHK' + i + '" class="hk-glut" x="854" y="' + (y + 2) + '" width="64" height="30" rx="3" opacity="0" fill="#ec6a2a"/>' +
+      '<path d="' + rippen + '" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round" opacity=".8"/>' +
+      '<circle cx="936" cy="' + (y - 3) + '" r="5" fill="var(' + farbe[i] + ')"/>' +
+      '<text class="txt b" x="946" y="' + (y + 1) + '" style="font-size:13px" id="tHKn' + i + '">' + h.name + '</text>' +
+      '<text class="txt b" x="931" y="' + (y + 28) + '" style="font-size:21px" id="tHKi' + i + '">–</text>' +
+      '<text class="txt m" x="1006" y="' + (y + 17) + '" style="font-size:11.5px" id="tHKs' + i + '">–</text>' +
+      '<text class="txt m" x="1006" y="' + (y + 32) + '" style="font-size:11.5px" id="tHKv' + i + '">–</text>' +
+      '<rect x="931" y="' + (y + 40) + '" width="138" height="5" rx="2.5" fill="var(--line)"/>' +
+      '<rect id="bHK' + i + '" x="931" y="' + (y + 40) + '" width="0" height="5" rx="2.5" fill="var(' + farbe[i] + ')"/>' +
+      '<g class="hk-knopf"><rect x="1078" y="' + (y - 6) + '" width="42" height="46" rx="10"/><text x="1099" y="' + (y + 18) + '" text-anchor="middle" dominant-baseline="central">±</text></g>' +
+      '</g>';
   });
-  // 10 weitere Heizkörper mit normalen Thermostatventilen (nicht fernauslesbar) – ein Sammelsymbol
-  let rw = ''; for (let k = 0; k < 5; k++) rw += `M${853 + k * 11} 412 V428 `;
-  koerper += `<rect x="846" y="408" width="58" height="24" rx="4" class="geraet" style="stroke-dasharray:4 3"/>
-      <rect id="gWeitere" class="hk-glut" x="848" y="410" width="54" height="20" rx="3" opacity="0" fill="#ec6a2a"/>
-      <path d="${rw}" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" opacity=".8"/>
-      <text class="txt b hk-txt" x="875" y="425" text-anchor="middle" style="font-size:13px">×10</text>
-      <text class="txt m" x="885" y="457" text-anchor="middle" style="font-size:11px">+10 Heizkörper, normale Ventile</text>`;
+  let rw = ''; for (let k = 0; k < 5; k++) rw += 'M' + (859 + k * 11) + ' 412 V428 ';
+  koerper += '<rect x="852" y="408" width="58" height="24" rx="4" class="geraet" style="stroke-dasharray:4 3"/>' +
+      '<rect id="gWeitere" class="hk-glut" x="854" y="410" width="54" height="20" rx="3" opacity="0" fill="#ec6a2a"/>' +
+      '<path d="' + rw + '" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" opacity=".8"/>' +
+      '<text class="txt b hk-txt" x="881" y="425" text-anchor="middle" style="font-size:13px">×10</text>' +
+      '<text class="txt m" x="922" y="425" style="font-size:11.5px">+10 Heizkörper, normale Ventile</text>';
   $('hkGruppe').innerHTML = g + rohre + fl + koerper;
 })();
 function heizkoerperAktualisieren(R, laeuft, vlHZ, rlHZ) {
@@ -772,18 +809,106 @@ function heizkoerperAktualisieren(R, laeuft, vlHZ, rlHZ) {
   fluss('fWeitere', laeuft, rlHZ, 300);
   $('gWeitere').setAttribute('opacity', laeuft ? '0.3' : '0');
   $('gWeitere').setAttribute('fill', tFarbe(vlHZ));
+  const bs = letzterStatus(R, 'bs');
   HK.forEach((h, i) => {
     const ist = letzter(R, h.ist).v, ventil = h.ventil ? letzter(R, h.ventil).v : NaN;
-    const offen = ok(ventil) ? ventil > 0 : laeuft;          // Ventil unbekannt (z. B. Büro vor 23.12.2026) → offen angenommen
+    const soll = h.soll ? letzter(R, h.soll).v : (bs && Date.now() - bs.t < 30 * 60e3 ? bs.P.bs : NaN);
+    HK[i].akt = { ist, soll, ventil };
+    const offen = ok(ventil) ? ventil > 0 : laeuft;
     fluss('fHK' + i, laeuft && offen, vlHZ, ok(ventil) ? 150 + ventil * 6 : 400);
     const gl = $('gHK' + i);
     const anteil = ok(ventil) ? ventil / 100 : NaN;
     gl.setAttribute('opacity', laeuft && ok(anteil) ? (0.12 + 0.6 * anteil).toFixed(2) : laeuft ? '0.18' : '0');
     gl.setAttribute('fill', tFarbe(vlHZ));
     gl.classList.toggle('an', laeuft && anteil > 0);
-    $('tHKn' + i).textContent = h.name + ' ' + (ok(ist) ? f(ist, 1) + ' °C' : '–');
+    $('tHKi' + i).textContent = ok(ist) ? f(ist, 1) + ' °C' : '–';
+    const pa = auftragOffen[i];
+    if (pa && (Date.now() - pa.t > 15 * 60e3 || (ok(soll) && Math.abs(soll - pa.soll) < 0.05))) delete auftragOffen[i];
+    $('tHKs' + i).textContent = auftragOffen[i] ? 'Soll → ' + f(auftragOffen[i].soll, 1) + ' °C …' : ok(soll) ? 'Soll ' + f(soll, 1) + ' °C' : 'Soll –';
     $('tHKv' + i).textContent = ok(ventil) ? 'Ventil ' + f(ventil, 0) + ' %' : 'Ventil –';
+    $('bHK' + i).setAttribute('width', ok(ventil) ? (138 * ventil / 100).toFixed(1) : '0');
   });
+}
+// Soll der Thermostate einstellen (seit 28.12.2026)
+// Weg: Auftrag in die ThingSpeak-TalkBack-Warteschlange → ESP32 holt ihn jede Minute ab, prüft die Prüfsumme (HMAC) und
+// stellt das Thermostat lokal am Gateway. Der Geräteschlüssel steht NICHT in dieser Datei: Er wird einmal je Gerät
+// eingegeben und nur auf diesem Gerät gespeichert, verschlüsselt mit dem Passwort des Nutzers (PBKDF2 + AES-GCM).
+// Der TalkBack-Schlüssel unten erlaubt nur das Einstellen von Aufträgen; ohne Geräteschlüssel verwirft der ESP32 sie.
+const TB_URL = 'https://api.thingspeak.com/talkbacks/59019/commands.json', TB_KEY = 'HQBVPNNGODT2FZ0V';
+const auftragOffen = {};
+let geheimEntsperrt = null, entsperrtBis = 0;
+const enc = t => new TextEncoder().encode(t);
+const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
+const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+async function pwSchluessel(pw, salt) {
+  const k = await crypto.subtle.importKey('raw', enc(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function geheimSpeichern(geheim, pw) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const c = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await pwSchluessel(pw, salt), enc(geheim));
+  localStorage.setItem('dash_geheim', JSON.stringify({ s: b64(salt), i: b64(iv), c: b64(c) }));
+}
+async function geheimHolen(pw) {
+  const o = JSON.parse(localStorage.getItem('dash_geheim'));
+  const p = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.i) }, await pwSchluessel(pw, unb64(o.s)), unb64(o.c));
+  return new TextDecoder().decode(p);
+}
+async function auftragSenden(raum, soll, geheim) {
+  const nonce = Array.from(crypto.getRandomValues(new Uint8Array(4)), x => x.toString(16).padStart(2, '0')).join('');
+  const msg = 'S;' + raum + ';' + soll.toFixed(1) + ';' + Date.now() + ';' + nonce;
+  const k = await crypto.subtle.importKey('raw', enc(geheim), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', k, enc(msg))), x => x.toString(16).padStart(2, '0')).join('');
+  const r = await fetch(TB_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'api_key=' + TB_KEY + '&command_string=' + encodeURIComponent(msg + ';' + sig) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+}
+function sollDialog(i) {
+  const h = HK[i], a = h.akt || {}, d = $('sollDlg');
+  let neu = ok(a.soll) ? a.soll : 21;
+  const meld = (t, fehler) => { const m = d.querySelector('.meld'); m.textContent = t || ''; m.style.color = fehler ? 'var(--s2)' : ''; };
+  const zeig = () => { d.querySelector('.wert').textContent = f(neu, 1) + ' °C'; d.querySelector('.diff').textContent = ok(a.soll) && neu !== a.soll ? '(' + (neu > a.soll ? '+' : '') + f(neu - a.soll, 1) + ' K)' : ''; };
+  const eingerichtet = () => !!localStorage.getItem('dash_geheim');
+  const ansicht = () => {
+    const e = eingerichtet(), frei = geheimEntsperrt && Date.now() < entsperrtBis;
+    d.querySelector('.haupt').style.display = e ? '' : 'none';
+    d.querySelector('.einr').style.display = e ? 'none' : '';
+    d.querySelector('.pwzeile').style.display = e && !frei ? '' : 'none';
+    d.querySelector('.ja').textContent = e ? 'Übernehmen' : 'Speichern';
+    d.querySelector('.reset').style.display = e ? '' : 'none';
+  };
+  d.querySelector('h3').textContent = h.name;
+  d.querySelector('.ist').textContent = 'Ist ' + (ok(a.ist) ? f(a.ist, 1) + ' °C' : '–') + (ok(a.soll) ? ' · Soll ' + f(a.soll, 1) + ' °C' : '') + (ok(a.ventil) ? ' · Ventil ' + f(a.ventil, 0) + ' %' : '');
+  d.querySelector('.minus').onclick = () => { neu = Math.max(16, neu - 0.5); zeig(); };
+  d.querySelector('.plus').onclick = () => { neu = Math.min(26, neu + 0.5); zeig(); };
+  d.querySelector('.nein').onclick = () => d.classList.remove('auf');
+  d.querySelector('.reset').onclick = () => { if (confirm('Geräteschlüssel auf diesem Gerät löschen?')) { localStorage.removeItem('dash_geheim'); geheimEntsperrt = null; meld(''); ansicht(); } };
+  d.querySelector('.ja').onclick = async () => {
+    const pwF = d.querySelector('.pw');
+    try {
+      if (!eingerichtet()) {                                   // einmalige Einrichtung auf diesem Gerät
+        const g = d.querySelector('.gs').value.toUpperCase().replace(/[^A-Z0-9]/g, ''), p1 = d.querySelector('.p1').value, p2 = d.querySelector('.p2').value;
+        if (g.length !== 24) return meld('Geräteschlüssel: 24 Zeichen (Bindestriche egal)', true);
+        if (p1.length < 4 || p1 !== p2) return meld('Passwort fehlt oder Wiederholung stimmt nicht', true);
+        await geheimSpeichern(g, p1); geheimEntsperrt = g; entsperrtBis = Date.now() + 10 * 60e3;
+        d.querySelectorAll('.einr input').forEach(x => x.value = '');
+        meld('Eingerichtet. Jetzt Soll wählen und übernehmen.'); ansicht(); return;
+      }
+      if (!(geheimEntsperrt && Date.now() < entsperrtBis)) {
+        if (!pwF.value) { pwF.focus(); return meld('Passwort eingeben', true); }
+        try { geheimEntsperrt = await geheimHolen(pwF.value); } catch (e) { pwF.value = ''; return meld('Passwort falsch', true); }
+        entsperrtBis = Date.now() + 10 * 60e3; pwF.value = '';
+      }
+      if (ok(a.soll) && Math.abs(neu - a.soll) < 0.05) return meld('Soll ist schon ' + f(neu, 1) + ' °C', true);
+      meld('Sende …');
+      await auftragSenden(h.code, neu, geheimEntsperrt);
+      auftragOffen[i] = { soll: neu, t: Date.now() };
+      $('tHKs' + i).textContent = 'Soll → ' + f(neu, 1) + ' °C …';
+      meld('Gesendet. Das Thermostat stellt in etwa 1 min um, die Anzeige folgt nach 2–3 min.');
+      setTimeout(() => d.classList.remove('auf'), 2500);
+    } catch (e) { meld('Senden fehlgeschlagen (' + e.message + ')', true); }
+  };
+  d.querySelector('.hw').textContent = ({ 'Wohnzimmer': 'Gilt bis zum nächsten Zeitplanpunkt der Morgenrampe (09:00 bzw. 21:30).', 'Küche': 'Gilt bis zum nächsten Zeitplanpunkt (05:00, 06:00 oder 17:00).', 'Büro': 'Gilt bis zum nächsten Zeitplanpunkt des Thermostats.' })[h.name];
+  meld(''); zeig(); ansicht(); d.classList.add('auf');
 }
 
 // Ganzseitige Anlage: Link dashboard.html#anlage (auch als Lesezeichen / Home-Bildschirm nutzbar)
