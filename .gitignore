@@ -1,0 +1,8 @@
+# Nie hochladen (Geräteschlüssel, Sketch, Dokumentation, Sicherungen)
+*Geraeteschluessel*
+*.txt
+*.ino
+*.pdf
+Dokumentation_*
+*Backup*
+*.json
