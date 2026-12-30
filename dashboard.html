@@ -15,6 +15,7 @@
     --bg: #0c1117; --card: #141b24; --line: #26313f; --text: #e9eef4; --muted: #94a2b3;
     --s1: #3d95f0; --s2: #ec6a2a; --s3: #12b08f; --soll: #8d99a8;
     --pipe: #2f3b4a; --ok: #34c06a; --warn: #e3a21a; --err: #ef5350;
+    --ur: #a07cf0;                                               /* Urlaub: lila */
     --wp-a: #111d2c; --wp-b: #142438; --wp-r: #22405f;       /* Wärmepumpe: Buderus-Blau, sehr dunkel */
     --oel-a: #1d1711; --oel-b: #251c13; --oel-r: #47331f;    /* Ölkessel: dunkles Kupfer */
     --raum-a: #111b17; --raum-b: #14231d; --raum-r: #23423a; /* Räume: dunkles Petrol */
@@ -97,24 +98,30 @@
   .hk-klick:hover .hk-feld { fill: rgba(255,255,255,.04); stroke: var(--line); }
   .hk-knopf rect { fill: var(--card); stroke: var(--s1); stroke-width: 2; }
   .hk-knopf text { fill: var(--s1); font-size: 24px; font-weight: 700; }
-  #sollDlg { display: none; position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.55); align-items: center; justify-content: center; }
-  #sollDlg.auf { display: flex; }
-  #sollDlg .box { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 22px; width: 300px; color: var(--text); box-shadow: 0 10px 40px rgba(0,0,0,.5); }
-  #sollDlg h3 { margin: 0 0 4px; font-size: 20px; }
-  #sollDlg .ist { color: var(--muted); font-size: 14px; margin-bottom: 14px; }
-  #sollDlg .reihe { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  #sollDlg .reihe button { width: 64px; height: 64px; border-radius: 50%; font-size: 30px; font-weight: 700; border: 2px solid var(--s1); background: transparent; color: var(--s1); }
-  #sollDlg .reihe .plus { border-color: var(--s2); color: var(--s2); }
-  #sollDlg .wert { white-space: nowrap; font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
-  #sollDlg .diff { color: var(--muted); font-size: 13px; text-align: center; min-height: 16px; }
-  #sollDlg .hw { color: var(--muted); font-size: 12px; margin: 10px 0 6px; }
-  #sollDlg input { width: 100%; box-sizing: border-box; margin: 4px 0; padding: 10px; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg, #0f1722); color: var(--text); }
-  #sollDlg .einr p { font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
-  #sollDlg .meld { font-size: 13px; min-height: 18px; margin: 2px 0 10px; color: var(--muted); }
-  #sollDlg .reset { display: block; margin-top: 10px; font-size: 11px; color: var(--muted); text-align: center; }
-  #sollDlg .knoepfe { display: flex; gap: 10px; }
-  #sollDlg .knoepfe button { flex: 1; padding: 10px; border-radius: 10px; font-size: 15px; font-weight: 700; border: 1px solid var(--line); background: transparent; color: var(--text); }
-  #sollDlg .knoepfe .ja { background: var(--s1); border-color: var(--s1); color: #fff; }
+  #sollDlg , #urlDlg { display: none; position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.55); align-items: center; justify-content: center; }
+  #sollDlg.auf , #urlDlg.auf { display: flex; }
+  #sollDlg .box , #urlDlg .box { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 22px; width: 300px; color: var(--text); box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  #sollDlg h3 , #urlDlg h3 { margin: 0 0 4px; font-size: 20px; }
+  #sollDlg .ist , #urlDlg .ist { color: var(--muted); font-size: 14px; margin-bottom: 14px; }
+  #sollDlg .reihe , #urlDlg .reihe { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  #sollDlg .reihe button , #urlDlg .reihe button { width: 64px; height: 64px; border-radius: 50%; font-size: 30px; font-weight: 700; border: 2px solid var(--s1); background: transparent; color: var(--s1); }
+  #sollDlg .reihe .plus , #urlDlg .reihe .plus { border-color: var(--s2); color: var(--s2); }
+  #sollDlg .wert , #urlDlg .wert { white-space: nowrap; font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
+  #sollDlg .diff , #urlDlg .diff { color: var(--muted); font-size: 13px; text-align: center; min-height: 16px; }
+  #sollDlg .hw , #urlDlg .hw { color: var(--muted); font-size: 12px; margin: 10px 0 6px; }
+  #sollDlg input , #urlDlg input { width: 100%; box-sizing: border-box; margin: 4px 0; padding: 10px; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg, #0f1722); color: var(--text); }
+  #sollDlg .einr p , #urlDlg .einr p { font-size: 13px; color: var(--muted); margin: 4px 0 8px; }
+  #sollDlg .meld , #urlDlg .meld { font-size: 13px; min-height: 18px; margin: 2px 0 10px; color: var(--muted); }
+  #sollDlg .reset , #urlDlg .reset { display: block; margin-top: 10px; font-size: 11px; color: var(--muted); text-align: center; }
+  #sollDlg .knoepfe , #urlDlg .knoepfe { display: flex; gap: 10px; }
+  #sollDlg .knoepfe button , #urlDlg .knoepfe button { flex: 1; padding: 10px; border-radius: 10px; font-size: 15px; font-weight: 700; border: 1px solid var(--line); background: transparent; color: var(--text); }
+  #sollDlg .knoepfe .ja , #urlDlg .knoepfe .ja { background: var(--s1); border-color: var(--s1); color: #fff; }
+  #urlDlg .box { width: 330px; max-height: 94vh; overflow-y: auto; }
+  #urlDlg label { display: block; font-size: 13px; color: var(--muted); margin-top: 8px; }
+  #urlDlg select { width: 100%; padding: 9px; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg, #0f1722); color: var(--text); }
+  #urlDlg .reihe button { width: 52px; height: 52px; font-size: 26px; }
+  #urlDlg .wert { font-size: 28px; }
+  #urlDlg .ende { display: block; margin-top: 12px; padding: 9px; border-radius: 10px; border: 1px solid var(--s2); color: var(--s2); background: transparent; width: 100%; font-size: 14px; font-weight: 700; }
   .hk-txt { paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
   .tr-up { color: var(--s2); } .tr-down { color: var(--s1); }
   /* Verläufe */
@@ -188,6 +195,7 @@
   <a href="kosten.html">→ Heizkosten</a>
 </header>
 
+<div id="urlDlg"><div class="box"><h3>🏖️ Urlaub</h3><div class="ist"></div><label>Beginn der Absenkung<input class="ub" type="datetime-local"></label><label>Ankunft (dann ist es wieder warm)<input class="ua" type="datetime-local"></label><label>Urlaubs-Raumsoll der WP</label><div class="reihe"><button class="minus">−</button><div><div class="wert"></div><div class="diff"></div></div><button class="plus">+</button></div><label>Vorheizen vor der Ankunft<select class="vh"><option value="0">0 h (kein Vorheizen)</option><option value="6">6 h</option><option value="12">12 h</option><option value="18">18 h</option><option value="24">24 h</option><option value="36">36 h</option><option value="48">48 h</option><option value="72">72 h</option></select></label><div class="hw"></div><div class="pwzeile"><input class="pw" type="password" placeholder="Passwort" autocomplete="current-password"></div><div class="meld"></div><div class="knoepfe"><button class="nein">Abbrechen</button><button class="ja">Übernehmen</button></div><button class="ende">Urlaub beenden / löschen</button></div></div>
 <div id="sollDlg"><div class="box"><h3></h3><div class="ist"></div><div class="einr"><p>Einmal auf diesem Gerät einrichten: Geräteschlüssel (aus Dashboard_Geraeteschluessel.txt) und ein eigenes Passwort.</p><input class="gs" placeholder="Geräteschlüssel XXXX-XXXX-…" autocomplete="off" autocapitalize="characters"><input class="p1" type="password" placeholder="Passwort" autocomplete="new-password"><input class="p2" type="password" placeholder="Passwort wiederholen" autocomplete="new-password"></div><div class="haupt"><div class="reihe"><button class="minus">−</button><div><div class="wert"></div><div class="diff"></div></div><button class="plus">+</button></div><div class="hw"></div><div class="pwzeile"><input class="pw" type="password" inputmode="numeric" placeholder="Passwort" autocomplete="current-password"></div></div><div class="meld"></div><div class="knoepfe"><button class="nein">Abbrechen</button><button class="ja">Übernehmen</button></div><a class="reset" href="#" onclick="return false">Geräteschlüssel auf diesem Gerät löschen</a></div></div>
 <div id="wandLeiste"><a href="mini.html" onclick="return zuMini();">‹ Mini</a><span class="uhr" id="wandUhr"></span><span>Anlage live</span><span class="stand" id="wandStand"></span></div>
 <main>
@@ -228,6 +236,12 @@
         <text class="txt m" x="115" y="309" text-anchor="middle" id="tWPkomp">–</text>
         <rect id="wpRaumFeld" x="42" y="316" width="146" height="20" rx="10" fill="none" stroke="var(--line)"/>
         <text class="txt m" x="115" y="331" text-anchor="middle" id="tWPraum" style="font-size:12px">Raumsoll – ±</text>
+        </g>
+        <!-- Knopf „Urlaub“ (seit 30.12.2026) -->
+        <g id="wpUrlKnopf" class="hk-klick" onclick="urlaubDialog(event)">
+          <rect x="96" y="114" width="62" height="30" fill="transparent"/>
+          <rect id="wpUrlRand" x="100" y="118" width="54" height="22" rx="11" fill="none" stroke="var(--ur)" stroke-width="2"/>
+          <text id="wpUrlTxt" class="txt b" x="127" y="134" text-anchor="middle" style="font-size:12px;fill:var(--ur)">Urlaub</text>
         </g>
         <!-- Knopf „Auto“: Raumsoll mit einem Druck auf 23,0 °C (Automatik), Wunsch des Nutzers 28.12.2026 -->
         <g id="wpAutoKnopf" class="hk-klick" onclick="wpAuto(event)">
@@ -593,9 +607,23 @@ function anzeigen() {
     $('tWPraum').textContent = wpAuftrag ? 'Raumsoll → ' + f(wpAuftrag.soll, 1) + ' °C …' : !ok(dr) ? 'Raumsoll –  ±' : Math.abs(dr) <= 0.05 ? 'Automatik 23,0 °C  ±' : f(wpAkt.raum, 1) + ' °C (' + (dr > 0 ? '+' : '−') + f(Math.abs(dr), 1) + ' K)  ±';
     $('wpKasten').style.stroke = farbe; $('wpKasten').style.strokeWidth = farbe ? '3' : '';
     $('wpRaumFeld').setAttribute('stroke', farbe || 'var(--line)'); $('wpRaumFeld').setAttribute('fill', farbe ? farbe + '33' : 'none');
-    $('tWPraum').style.fill = farbe;
+    $('tWPraum').style.fill = farbe; $('tWPraum').style.fontSize = '12px';
     const istAuto = ok(dr) && Math.abs(dr) <= 0.05 && !wpAuftrag;
     $('wpAutoRand').setAttribute('fill', istAuto ? css('--s3') + '33' : 'none'); $('wpAutoTxt').textContent = istAuto ? '✓ Auto' : wpAuftrag && Math.abs(wpAuftrag.soll - 23) < 0.05 ? 'Auto …' : 'Auto'; $('tWPraum').style.fontWeight = farbe ? '700' : ''; }
+  // Urlaub (seit 30.12.2026): Status uph/ust/uan/urs/ura/uvh aus dem neuesten HK-Statustext
+  { const P = wpAkt.P || {}, plan = ok(P.uan) && P.uan * 1000 > Date.now();
+    urAkt = plan ? { ph: P.uph, st: P.ust, an: P.uan, rs: P.urs, ra: P.ura, vh: P.uvh } : null;
+    if (urAuftrag && (Date.now() - urAuftrag.t > 15 * 60e3 || (urAuftrag.an === 0 ? !urAkt : urAkt && urAkt.an === urAuftrag.an))) urAuftrag = null;
+    const t = $('wpUrlTxt'), r = $('wpUrlRand'), lila = css('--ur');
+    t.textContent = urAuftrag ? 'sende …' : !urAkt ? 'Urlaub' : urAkt.ph === 1 ? '🏖️ läuft' : urAkt.ph === 2 ? 'Vorheizen' : '✓ geplant';
+    r.setAttribute('fill', urAkt ? lila + '33' : 'none');
+    $('wpAutoKnopf').style.display = urAkt && urAkt.ph === 1 ? 'none' : '';   // im Urlaub kein „Auto“ (beenden über Urlaub)
+    if (urAkt && urAkt.ph === 1) {          // Absenkung läuft: WP lila
+      $('wpKasten').style.stroke = lila; $('wpKasten').style.strokeWidth = '3';
+      $('wpRaumFeld').setAttribute('stroke', lila); $('wpRaumFeld').setAttribute('fill', lila + '33');
+      $('tWPraum').style.fill = lila; $('tWPraum').style.fontWeight = '700';
+      $('tWPraum').textContent = 'Urlaub bis ' + urZeitTxt(urAkt.an - urAkt.vh * 3600); $('tWPraum').style.fontSize = '11px';
+    } }
   $('tWPkomp').textContent = komp.v > 0 ? `Kompressor ${f(komp.v, 0)} %` : 'Kompressor aus';
   $('tAussen').textContent = ok(aussen) ? f(aussen, 1) + ' °C' + (ausFrisch && ausS.P.sonne ? ' ☀' : '') : '–';
   $('tAussenQ').textContent = ausFrisch ? (ausS.P.sonne ? 'außen (sonnenkorr.)' : 'außen') : 'außen (TL2)';
@@ -877,9 +905,10 @@ async function geheimHolen(pw) {
   const p = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(o.i) }, await pwSchluessel(pw, unb64(o.s)), unb64(o.c));
   return new TextDecoder().decode(p);
 }
-async function auftragSenden(raum, soll, geheim) {
+async function auftragSenden(raum, soll, geheim) { return tbSenden('S;' + raum + ';' + soll.toFixed(1), geheim); }
+async function tbSenden(teil, geheim) {
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(4)), x => x.toString(16).padStart(2, '0')).join('');
-  const msg = 'S;' + raum + ';' + soll.toFixed(1) + ';' + Date.now() + ';' + nonce;
+  const msg = teil + ';' + Date.now() + ';' + nonce;
   const k = await crypto.subtle.importKey('raw', enc(geheim), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', k, enc(msg))), x => x.toString(16).padStart(2, '0')).join('');
   const r = await fetch(TB_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'api_key=' + TB_KEY + '&command_string=' + encodeURIComponent(msg + ';' + sig) });
@@ -940,6 +969,60 @@ function sollDialog(i, opt) {
 
 // Raumsoll der WP (Parallelverschiebung der Heizkurve) einstellen (seit 28.12.2026), gleicher Weg wie die Thermostate
 let wpAkt = {}, wpAuftrag = null;
+// Urlaubsabsenkung (seit 30.12.2026): Beginn, Ankunft, Urlaubs-Raumsoll (15–21 °C), Vorheizzeit → Auftrag
+// U;beginn;ankunft;raumsoll;vorheizH (Unix-Sekunden) über TalkBack; U;0;0;0;0 = beenden/löschen.
+let urAkt = null, urAuftrag = null;
+const urZeitTxt = u => { const d = new Date(u * 1000); return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + '. ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const urInput = d => { const p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+function urlaubDialog(ev) {
+  if (ev) ev.stopPropagation();
+  const d = $('urlDlg'), q = c => d.querySelector(c), u = urAkt, P = wpAkt.P || {};
+  const frei = localStorage.getItem('dash_frei'), eingerichtet = !!localStorage.getItem('dash_geheim');
+  const morgen = new Date(); morgen.setDate(morgen.getDate() + 1); morgen.setHours(8, 0, 0, 0);
+  const zurueck = new Date(morgen); zurueck.setDate(zurueck.getDate() + 7); zurueck.setHours(18, 0, 0, 0);
+  q('.ub').value = urInput(u ? new Date(u.st * 1000) : morgen);
+  q('.ua').value = urInput(u ? new Date(u.an * 1000) : zurueck);
+  q('.vh').value = String(u && ok(u.vh) ? u.vh : 24);
+  let raum = u && ok(u.rs) ? u.rs : 17;
+  const meld = (t, fehler) => { const m = q('.meld'); m.textContent = t || ''; m.style.color = fehler ? 'var(--s2)' : ''; };
+  const zeig = () => {
+    q('.wert').textContent = f(raum, 1) + ' °C';
+    const vl = ok(P.taD) ? hkVorlauf(Object.assign({}, P, { min: 30 }), P.taD, raum) : NaN;
+    q('.diff').textContent = ok(vl) ? 'Vorlauf jetzt ≈ ' + f(vl, 0) + ' °C' + (ok(wpAkt.soll) ? ' (statt ' + f(wpAkt.soll, 0) + ')' : '') : '';
+    const b = Date.parse(q('.ub').value), a = Date.parse(q('.ua').value), vh = +q('.vh').value;
+    q('.hw').textContent = ok(b) && ok(a) ? 'Absenkung ' + urZeitTxt(b / 1000) + ' bis ' + urZeitTxt(a / 1000 - vh * 3600) + ', dann Automatik (23 °C) und vorheizen. Mindest-Vorlauf 30 °C. Thermostate bleiben, Öl nur im Notfall. Fällt ein Raum unter 15 °C: +1 K.' : '';
+  };
+  q('.ist').textContent = !u ? 'Kein Urlaub geplant.' : u.ph === 1 ? 'Läuft: Absenkung bis ' + urZeitTxt(u.an - u.vh * 3600) + ', Ankunft ' + urZeitTxt(u.an) + ' (jetzt ' + f(u.ra, 1) + ' °C).' : u.ph === 2 ? 'Vorheizen läuft, Ankunft ' + urZeitTxt(u.an) + '.' : 'Geplant: ' + urZeitTxt(u.st) + ' bis Ankunft ' + urZeitTxt(u.an) + '.';
+  q('.ende').style.display = u ? '' : 'none';
+  q('.pwzeile').style.display = !frei && eingerichtet ? '' : 'none';
+  ['.ub', '.ua', '.vh'].forEach(c => q(c).onchange = zeig);
+  q('.minus').onclick = () => { raum = Math.max(15, raum - 0.5); zeig(); };
+  q('.plus').onclick = () => { raum = Math.min(21, raum + 0.5); zeig(); };
+  q('.nein').onclick = () => d.classList.remove('auf');
+  const schluessel = async () => {
+    if (frei) return frei;
+    if (!eingerichtet) { meld('Dieses Gerät ist noch nicht eingerichtet: zuerst einmal ein Heizkörper-Soll übernehmen.', true); return null; }
+    const pw = q('.pw'); if (!pw.value) { pw.focus(); meld('Passwort eingeben', true); return null; }
+    try { const g = await geheimHolen(pw.value); localStorage.setItem('dash_frei', g); pw.value = ''; return g; } catch (e) { pw.value = ''; meld('Passwort falsch', true); return null; }
+  };
+  const senden = async (teil, an, text) => {
+    const g = await schluessel(); if (!g) return;
+    meld('Sende …');
+    try { await tbSenden(teil, g); urAuftrag = { an, t: Date.now() }; $('wpUrlTxt').textContent = 'sende …'; meld(text); setTimeout(() => d.classList.remove('auf'), 3000); }
+    catch (e) { meld('Senden fehlgeschlagen (' + e.message + ')', true); }
+  };
+  q('.ja').onclick = () => {
+    const b = Math.round(Date.parse(q('.ub').value) / 1000), a = Math.round(Date.parse(q('.ua').value) / 1000), vh = +q('.vh').value, jetzt = Date.now() / 1000;
+    if (!ok(b) || !ok(a)) return meld('Beginn und Ankunft eingeben', true);
+    if (a - vh * 3600 < b + 3600) return meld('Zu kurz: Absenkung muss mindestens 1 h dauern (Ankunft − Vorheizen nach Beginn).', true);
+    if (a - vh * 3600 <= jetzt + 600) return meld('Vorheizen müsste schon begonnen haben.', true);
+    if (a > jetzt + 60 * 86400) return meld('Ankunft höchstens 60 Tage voraus.', true);
+    senden('U;' + b + ';' + a + ';' + raum.toFixed(1) + ';' + vh, a, 'Gesendet. Der ESP32 übernimmt den Plan in etwa 1 min, dann Push „Urlaub geplant“.');
+  };
+  q('.ende').onclick = () => { if (confirm(u && u.ph === 1 ? 'Urlaub jetzt beenden? Raumsoll geht sofort auf 23 °C.' : 'Geplanten Urlaub löschen?')) senden('U;0;0;0;0', 0, 'Gesendet. Push „Urlaub beendet“ bzw. „gelöscht“ folgt.'); };
+  meld(''); zeig(); d.classList.add('auf');
+}
+
 // Knopf „Auto“: ein Druck stellt das Raumsoll auf 23,0 °C (Automatik). Ist das Gerät noch nicht freigeschaltet,
 // öffnet sich stattdessen das Einstellfenster mit 23,0 °C vorgewählt.
 async function wpAuto(ev) {
